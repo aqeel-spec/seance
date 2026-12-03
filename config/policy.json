@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "defaultRisk": "medium",
+  "approvalsRequired": {
+    "low": 0,
+    "medium": 0,
+    "high": 1,
+    "critical": 2
+  },
+  "pendingTtlMinutes": 60,
+  "redeemTtlMinutes": 15,
+  "rules": [
+    {
+      "id": "read-only",
+      "risk": "low",
+      "reason": "Read-only operation",
+      "match": { "tool": "^(read|get|list|search|describe|fetch|query)([_.:/-]|$)" }
+    },
+    {
+      "id": "production-write",
+      "risk": "high",
+      "reason": "Changes something in production",
+      "match": { "environment": "^prod", "toolNot": "^(read|get|list|search|describe|fetch|query)([_.:/-]|$)" }
+    },
+    {
+      "id": "external-comms",
+      "risk": "high",
+      "reason": "Sends a message to people outside the agent's sandbox",
+      "match": { "tool": "(send|post|notify)[_.:/-]?(email|mail|sms|message|slack|tweet|customers?)" }
+    },
+    {
+      "id": "deploy",
+      "risk": "high",
+      "reason": "Changes what is running for users",
+      "match": { "tool": "(deploy|release|rollout|publish|migrate)" }
+    },
+    {
+      "id": "money",
+      "risk": "high",
+      "reason": "Moves or commits money",
+      "match": { "tool": "(^|[_.:/-])(pay|payment|refund|charge|invoice|transfer|payout)s?([_.:/-]|$)" }
+    },
+    {
+      "id": "destructive",
+      "risk": "high",
+      "reason": "Destructive or irreversible operation",
+      "match": { "tool": "(delete|drop|destroy|truncate|wipe|purge|force[_-]?push|rm[_-]?rf)" }
+    },
+    {
+      "id": "destructive-production",
+      "risk": "critical",
+      "reason": "Destructive operation in production",
+      "match": { "tool": "(delete|drop|destroy|truncate|wipe|purge|force[_-]?push|rm[_-]?rf)", "environment": "^prod" }
+    },
+    {
+      "id": "security-controls",
+      "risk": "critical",
+      "reason": "Changes security controls, permissions or credentials",
+      "match": { "tool": "(^|[_.:/-])(iam|permissions?|roles?|secrets?|credentials?|firewall|api[_-]?keys?)([_.:/-]|$)" }
+    }
+  ]
+}

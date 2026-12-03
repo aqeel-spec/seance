@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Pact before risky shell commands",
+      "trigger": "PreToolUse",
+      "description": "Reminds Kiro to obtain a Séance pact before destructive or production commands.",
+      "matcher": "execute_pwsh|control_pwsh_process|delete_file",
+      "action": {
+        "type": "agent",
+        "prompt": "Séance dogfooding check: if this command deletes files or directories, force-pushes, rewrites git history, deploys, or touches production, first call the seance MCP tool seance_request_pact with the exact command in args, wait with seance_wait_for_pact, and redeem with seance_redeem_pact using identical arguments. If it is a read-only or local build/test command, proceed normally."
+      }
+    }
+  ]
+}

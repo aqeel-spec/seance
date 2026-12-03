@@ -1,0 +1,21 @@
+{
+  "name": "seance",
+  "version": "1.0.0",
+  "description": "Séance: no AI agent acts without a signed pact. Human approvals bound to the exact action an agent will run, with a tamper-evident ledger.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "seance-mcp": "src/mcp.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "mcp": "node src/mcp.js",
+    "lint": "node scripts/check.js",
+    "test": "node --test test/*.test.js",
+    "verify-ledger": "node scripts/verify-ledger.js",
+    "example:deploy": "node examples/guarded-deploy.js"
+  }
+}

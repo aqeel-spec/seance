@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Syntax check on save",
+      "trigger": "PostFileSave",
+      "description": "Runs node --check on every JS file and compiles config/policy.json whenever a JS or JSON file is saved.",
+      "matcher": "\\.(js|json)$",
+      "action": {
+        "type": "command",
+        "command": "npm run lint --silent",
+        "timeout": 30
+      }
+    }
+  ]
+}

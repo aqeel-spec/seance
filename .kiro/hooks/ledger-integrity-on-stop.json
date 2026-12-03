@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Ledger integrity on stop",
+      "trigger": "Stop",
+      "description": "When the agent finishes a turn, verifies the Séance ledger hash chain. Exits 1 with the broken event if any code change corrupted history, which keeps the agent working until it is fixed.",
+      "action": {
+        "type": "command",
+        "command": "node scripts/verify-ledger.js --hook",
+        "timeout": 20
+      }
+    }
+  ]
+}

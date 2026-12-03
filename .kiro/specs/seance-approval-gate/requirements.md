@@ -1,0 +1,136 @@
+# Requirements: Séance approval gate
+
+## Introduction
+
+A platform engineer at a small company lets AI coding agents (Kiro, CI bots, support bots) call tools that touch production: deploys, customer emails, table drops, secret rotation. Today the human safeguard is a yes/no confirmation prompt. That prompt is not bound to the arguments the agent finally runs, it can be reused, the agent's own session can click it, and nothing records who approved what in a way that survives tampering.
+
+Séance is a standalone approval gate. An agent asks for a **pact** describing the exact action. Policy rates the risk. Named humans sign the SHA-256 hash of that exact action. The executor redeems the pact, once, with an identical action, or the pact breaks. Every step is written to a hash-chained ledger.
+
+Source material: section 8 (approval policy), section 9 (idempotency, durable state) and section 2 ("no fake completion", "human control") of `FDE_Agentic_Workforce_Architecture_and_Implementation_Guide.docx`. Séance is the governance slice of that blueprint, built as a product on its own.
+
+Behavioural scenarios live in OpenSpec format:
+
+- #[[file:openspec/specs/approval-gate/spec.md]]
+- #[[file:openspec/specs/audit-ledger/spec.md]]
+- #[[file:openspec/specs/agent-integration/spec.md]]
+
+## Glossary
+
+- **Action**: `{tool, target, environment, args}`. The thing an agent wants to do.
+- **Action hash**: SHA-256 of the canonical JSON (sorted keys) of the action.
+- **Pact**: a request for one action plus its risk, signatures and status.
+- **Reviewer**: a named human who signs or rejects pacts.
+- **Executor**: the code that actually runs the action. It must redeem the pact first.
+- **Ledger**: append-only, hash-chained list of events.
+
+## Requirements
+
+### Requirement 1: Request a pact
+
+**User story:** As an agent, I want to describe the exact action I intend to run, so that a human can approve that action and nothing else.
+
+#### Acceptance criteria
+
+1. WHEN an authenticated agent submits an action with a justification THEN the system SHALL create a pact with a unique id, the action hash, the risk level, the matched rule ids and the number of approvals required.
+2. IF `tool`, `target`, `environment`, `args` or `justification` is missing or malformed THEN the system SHALL reject the request with HTTP 400 and name the invalid field.
+3. IF `args` exceeds 32 KB in canonical form THEN the system SHALL reject the request.
+4. WHEN two actions differ only in object key order THEN the system SHALL compute the same action hash.
+5. IF the request has no valid agent key THEN the system SHALL respond with HTTP 401.
+
+### Requirement 2: Classify risk with deterministic policy
+
+**User story:** As a platform engineer, I want risk decided by rules I can read and edit, so that the model never decides how much oversight it gets.
+
+#### Acceptance criteria
+
+1. WHEN a pact is requested THEN the system SHALL evaluate every rule in `config/policy.json` against tool, target and environment.
+2. WHEN several rules match THEN the system SHALL apply the highest risk among them.
+3. WHEN no rule matches THEN the system SHALL apply `defaultRisk`.
+4. WHEN the risk needs zero approvals (default: low and medium) THEN the system SHALL seal the pact immediately with actor `policy` and log it.
+5. WHEN the risk is high THEN the system SHALL require one named reviewer; WHEN critical THEN two distinct named reviewers (defaults).
+6. IF the policy file is invalid THEN the system SHALL refuse to start and print which rule is wrong.
+
+### Requirement 3: Humans sign or reject
+
+**User story:** As a reviewer, I want to see the full action and sign its hash, so that my approval cannot be stretched to cover something else.
+
+#### Acceptance criteria
+
+1. WHEN a reviewer approves a pending pact THEN the system SHALL record the reviewer, time, note and the action hash being signed.
+2. WHEN the number of distinct signatures reaches the required count THEN the system SHALL set the status to `approved` and start the redemption window (default 15 minutes).
+3. IF the reviewer name equals the requesting agent's name (case-insensitive) THEN the system SHALL refuse with `self_approval`.
+4. IF the same reviewer signs twice THEN the system SHALL refuse with `duplicate_reviewer`.
+5. WHEN a reviewer rejects THEN the system SHALL require a note of at least 3 characters and close the pact as `rejected`.
+6. IF the pact is not pending THEN the system SHALL refuse any decision with `not_pending`.
+7. IF the caller has an agent key but no reviewer key THEN the system SHALL refuse with HTTP 401.
+8. WHERE keys are configured as `name:key` pairs THEN the system SHALL take the reviewer identity from the key, not from the request body.
+
+### Requirement 4: Redeem exactly once with the exact action
+
+**User story:** As a platform engineer, I want the executor to prove it is running the approved action, so that an agent cannot get approval for 3 replicas and deploy 30.
+
+#### Acceptance criteria
+
+1. WHEN the requesting agent redeems an approved pact with an action whose hash matches THEN the system SHALL mark it `redeemed` and return success.
+2. IF the hash differs THEN the system SHALL mark the pact `broken`, record the changed paths, and respond with HTTP 409 `pact_broken` listing each changed field with before and after values.
+3. IF the pact is already redeemed THEN the system SHALL refuse with `already_redeemed`.
+4. IF the pact is pending, rejected, expired or broken THEN the system SHALL refuse with `pact_<status>`.
+5. IF a different agent tries to redeem THEN the system SHALL refuse with `wrong_agent`.
+
+### Requirement 5: Expire stale pacts
+
+**User story:** As a reviewer, I want old approvals to lapse, so that a signature from this morning cannot authorise an action tonight.
+
+#### Acceptance criteria
+
+1. WHEN a pending pact passes `pendingTtlMinutes` THEN the system SHALL mark it `expired`.
+2. WHEN an approved pact is not redeemed within `redeemTtlMinutes` THEN the system SHALL mark it `expired`.
+3. The system SHALL check expiry before every read or write and at least every 15 seconds.
+
+### Requirement 6: Tamper-evident ledger
+
+**User story:** As an auditor, I want to know if anyone edited the approval history, so that the record can be trusted.
+
+#### Acceptance criteria
+
+1. WHEN any pact transition happens THEN the system SHALL append an event containing seq, time, type, actor, pact id, data, previous hash and its own hash.
+2. The ledger SHALL store action hashes and changed field paths, not raw argument values.
+3. WHEN verification runs THEN the system SHALL report `ok` with length and head hash, or the first broken event and why (sequence gap, broken link, altered content).
+4. The system SHALL persist each change atomically before responding.
+5. IF the data file is unreadable at startup THEN the system SHALL refuse to start rather than begin a new empty ledger.
+
+### Requirement 7: Agent integrations
+
+**User story:** As an agent developer, I want to use Séance from Kiro and from my own scripts, so that adoption takes minutes.
+
+#### Acceptance criteria
+
+1. The system SHALL provide an MCP stdio server with tools `seance_request_pact`, `seance_pact_status`, `seance_wait_for_pact`, `seance_redeem_pact`, `seance_verify_ledger`.
+2. WHEN a Séance call fails THEN the MCP tool SHALL return `isError: true` with the error code and message.
+3. The system SHALL provide a JavaScript client whose `guard(action, fn)` runs `fn` only after approval and successful redemption, and passes `fn` a frozen copy of the approved args.
+
+### Requirement 8: Reviewer web UI
+
+**User story:** As a reviewer, I want one screen that shows what is waiting for me and why, so that I can decide in seconds.
+
+#### Acceptance criteria
+
+1. The UI SHALL group pacts into Awaiting, Sealed, and Banished & broken, with counts.
+2. Each pact card SHALL show tool, target, environment, justification, requester, risk reasons, time remaining, signatures, exact action and hash.
+3. WHEN pact state changes THEN the UI SHALL refresh within 1 second through a server-sent change stream.
+4. The UI SHALL render all agent-supplied text as text, never as HTML.
+5. WHERE demo mode is on THEN the UI SHALL show a warning banner, prefill demo keys, offer "Summon demo spirits", and offer "Test the binding" on sealed pacts.
+6. The UI SHALL show ledger status in the header and a full ledger view with a verify button.
+
+### Non-functional requirements
+
+- **Zero dependencies:** Node.js 20+ standard library only, so `node src/server.js` works after cloning.
+- **Security headers:** strict CSP (`script-src 'self'`), `nosniff`, `frame-ancestors 'none'`.
+- **Limits:** request body 64 KB; 60 writes per IP per minute; 1000 pacts per store (configurable).
+- **Accessibility:** keyboard reachable controls, visible focus, `prefers-reduced-motion` respected.
+
+### Out of scope (v1)
+
+- Running the action itself. Séance authorises; the executor executes.
+- SSO / OAuth for reviewers. Named keys are the v1 identity mechanism.
+- Multi-tenant isolation and a database backend.

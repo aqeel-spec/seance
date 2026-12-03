@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Séance · No agent acts without a signed pact</title>
+  <meta name="description" content="Human approvals for AI agent actions, bound to the exact arguments, with a tamper-evident ledger.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="fog" aria-hidden="true"></div>
+
+  <header class="masthead">
+    <div class="brand">
+      <svg class="candle" viewBox="0 0 32 48" aria-hidden="true">
+        <path class="flame" d="M16 2c4 6 6 9 6 13a6 6 0 0 1-12 0c0-4 2-7 6-13z"/>
+        <rect x="10" y="22" width="12" height="24" rx="2" class="wax"/>
+      </svg>
+      <div>
+        <h1>Séance</h1>
+        <p class="tagline">No AI agent acts without a signed pact.</p>
+      </div>
+    </div>
+    <button id="ledger-badge" class="ledger-badge" type="button" title="Verify the ledger hash chain">
+      <span class="dot"></span><span id="ledger-badge-text">Consulting the ledger…</span>
+    </button>
+  </header>
+
+  <section id="demo-banner" class="banner" hidden>
+    <strong>Demo mode.</strong>
+    <span>Keys are shared and published so you can try every step. Any name you type can sign. Do not gate real actions with demo keys.</span>
+  </section>
+
+  <section class="identity" aria-label="Reviewer identity">
+    <label>Signing as
+      <input id="reviewer-name" autocomplete="off" maxlength="64" placeholder="your name, e.g. Morticia">
+    </label>
+    <label>Reviewer key
+      <input id="reviewer-key" type="password" autocomplete="off" placeholder="x-seance-reviewer-key">
+    </label>
+    <span id="identity-status" class="muted" role="status"></span>
+    <button id="summon" class="ghost" type="button" hidden>Summon demo spirits</button>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="pending" aria-selected="true">Awaiting the circle <span class="count" id="count-pending">0</span></button>
+    <button role="tab" data-tab="sealed" aria-selected="false">Sealed pacts <span class="count" id="count-sealed">0</span></button>
+    <button role="tab" data-tab="closed" aria-selected="false">Banished &amp; broken <span class="count" id="count-closed">0</span></button>
+    <button role="tab" data-tab="ledger" aria-selected="false">Book of the Dead</button>
+    <button role="tab" data-tab="how" aria-selected="false">How it works</button>
+  </nav>
+
+  <main>
+    <section class="panel" id="panel-pending" role="tabpanel">
+      <p class="panel-intro">Agents asked to act. Each card shows the exact action. Your signature covers only that action's hash.</p>
+      <div class="grid" id="list-pending"></div>
+    </section>
+
+    <section class="panel" id="panel-sealed" role="tabpanel" hidden>
+      <p class="panel-intro">Approved pacts wait for the agent to redeem them with identical arguments. Redeemed pacts can never be used again.</p>
+      <div class="grid" id="list-sealed"></div>
+    </section>
+
+    <section class="panel" id="panel-closed" role="tabpanel" hidden>
+      <p class="panel-intro">Rejected, expired and broken pacts. A pact breaks when an agent tries to run something other than what was approved.</p>
+      <div class="grid" id="list-closed"></div>
+    </section>
+
+    <section class="panel" id="panel-ledger" role="tabpanel" hidden>
+      <div class="ledger-head">
+        <p class="panel-intro">Every decision is written to an append-only ledger. Each entry includes the hash of the one before it, so changing history breaks the chain.</p>
+        <button id="verify" type="button">Verify the chain</button>
+      </div>
+      <div id="verify-result" class="verify" role="status"></div>
+      <div class="table-wrap">
+        <table class="ledger">
+          <thead><tr><th>#</th><th>When</th><th>Event</th><th>Actor</th><th>Pact</th><th>Hash</th></tr></thead>
+          <tbody id="ledger-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel how" id="panel-how" role="tabpanel" hidden>
+      <ol class="ritual">
+        <li><h3>The agent asks</h3><p>Before a risky action, the agent calls <code>seance_request_pact</code> (MCP) or <code>POST /api/pacts</code> with the tool, target, environment, exact arguments and a reason.</p></li>
+        <li><h3>Policy reads the omens</h3><p>Rules in <code>config/policy.json</code> rate the risk. Low and medium are sealed by policy and logged. High needs one named human. Critical needs two different humans.</p></li>
+        <li><h3>Humans sign the hash</h3><p>Reviewers see the full action and sign its SHA-256 hash. The requesting agent can never sign its own pact.</p></li>
+        <li><h3>The agent redeems, once</h3><p>Right before running, the executor redeems the pact with the same action. A different value anywhere breaks the pact. A second redemption is refused.</p></li>
+        <li><h3>The ledger remembers</h3><p>Every step is appended to a hash-chained ledger that stores hashes, not raw arguments, so secrets stay out of the audit trail.</p></li>
+      </ol>
+      <h3>Connect Kiro (or any MCP host)</h3>
+      <pre class="code">{
+  "mcpServers": {
+    "seance": {
+      "command": "node",
+      "args": ["src/mcp.js"],
+      "env": {
+        "SEANCE_URL": "http://localhost:6660",
+        "SEANCE_AGENT_KEY": "demo-agent-key",
+        "SEANCE_AGENT_NAME": "kiro-agent"
+      }
+    }
+  }
+}</pre>
+      <h3>Guard your own scripts</h3>
+      <pre class="code">import { SeanceClient } from './src/client.js';
+const seance = new SeanceClient({ agentKey, agentName: 'release-script' });
+await seance.guard(
+  { tool: 'deploy_service', target: 'checkout-web', environment: 'production',
+    args: { version: '2026.12.03', replicas: 3 }, justification: 'Ship the fix' },
+  async (args) =&gt; deploy(args)   // runs only after approval + redemption
+);</pre>
+    </section>
+  </main>
+
+  <dialog id="decision-dialog">
+    <form method="dialog" id="decision-form">
+      <h2 id="decision-title">Sign the pact</h2>
+      <p class="muted">You are signing this exact action hash. If the agent changes anything, your signature no longer applies.</p>
+      <code id="decision-hash" class="hash-block"></code>
+      <label>Note <span id="note-required" class="muted"></span>
+        <textarea id="decision-note" rows="3" maxlength="500" placeholder="Why you approve or reject"></textarea>
+      </label>
+      <p id="decision-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button value="cancel" class="ghost" formnovalidate>Cancel</button>
+        <button id="decision-submit" value="confirm">Sign</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="redeem-dialog">
+    <form method="dialog" id="redeem-form">
+      <h2>Test the binding</h2>
+      <p class="muted">This plays the agent's executor. Redeem with the action unchanged and the pact is honoured. Change any value, such as a replica count or recipient total, and the pact breaks.</p>
+      <label>Action the executor will run
+        <textarea id="redeem-json" rows="12" spellcheck="false"></textarea>
+      </label>
+      <p id="redeem-result" role="status"></p>
+      <div class="actions">
+        <button value="cancel" class="ghost" formnovalidate>Close</button>
+        <button id="redeem-submit" value="confirm">Redeem as executor</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="footer">
+    <span>Séance · approvals bound to exact actions · built with Kiro for Kiroween 2026</span>
+  </footer>
+</body>
+</html>

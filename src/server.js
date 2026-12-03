@@ -1,0 +1,315 @@
+// Séance HTTP server: REST API for agents and reviewers, live change stream, and the web UI.
+// Zero dependencies; requires Node.js 20+.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { Store } from './core/store.js';
+import { loadPolicy, describePolicy } from './core/policy.js';
+import { Seance } from './core/seance.js';
+import { GateError, validateName } from './core/validate.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const env = process.env;
+
+const PORT = Number(env.PORT) || 6660;
+const HOST = env.HOST || '0.0.0.0';
+const DATA_FILE = path.resolve(env.SEANCE_DATA_FILE || path.join(root, 'data', 'seance.json'));
+const POLICY_FILE = path.resolve(env.SEANCE_POLICY_FILE || path.join(root, 'config', 'policy.json'));
+const MAX_BODY_BYTES = 64 * 1024;
+
+// Keys: "name:key,name:key". A named key binds identity on the server.
+// Without configured keys the gate runs in demo mode with shared, published keys.
+function parseKeys(spec, variable) {
+  return spec
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((pair) => {
+      const i = pair.indexOf(':');
+      if (i < 1 || i === pair.length - 1) throw new Error(`${variable} entries must look like name:key`);
+      return { name: validateName(pair.slice(0, i), variable), key: pair.slice(i + 1).trim() };
+    });
+}
+
+const configured = Boolean(env.SEANCE_AGENT_KEYS && env.SEANCE_REVIEWER_KEYS);
+const DEMO_MODE = !configured || env.SEANCE_DEMO === '1';
+const AGENTS = configured ? parseKeys(env.SEANCE_AGENT_KEYS, 'SEANCE_AGENT_KEYS') : [{ name: null, key: 'demo-agent-key' }];
+const REVIEWERS = configured ? parseKeys(env.SEANCE_REVIEWER_KEYS, 'SEANCE_REVIEWER_KEYS') : [{ name: null, key: 'demo-reviewer-key' }];
+
+const digest = (s) => createHash('sha256').update(String(s)).digest();
+function findKey(list, provided) {
+  if (typeof provided !== 'string' || provided.length === 0) return null;
+  const p = digest(provided);
+  let found = null;
+  for (const entry of list) if (timingSafeEqual(digest(entry.key), p)) found = entry;
+  return found;
+}
+
+// ---- live change stream (no data, only "something changed" pings) ----
+const streams = new Set();
+function broadcast() {
+  for (const res of streams) res.write(`data: {"type":"changed","at":"${new Date().toISOString()}"}\n\n`);
+}
+
+const store = new Store(DATA_FILE);
+const policy = loadPolicy(POLICY_FILE);
+const seance = new Seance({ store, policy, onChange: broadcast, maxPacts: Number(env.SEANCE_MAX_PACTS) || 1000 });
+
+// ---- tiny fixed-window rate limiter for writes ----
+const WRITE_LIMIT_PER_MIN = Number(env.SEANCE_WRITE_LIMIT) || 60;
+const hits = new Map();
+function rateLimited(req) {
+  const ip = req.socket.remoteAddress || 'unknown';
+  const minute = Math.floor(Date.now() / 60_000);
+  const entry = hits.get(ip);
+  if (!entry || entry.minute !== minute) {
+    hits.set(ip, { minute, count: 1 });
+    if (hits.size > 10_000) hits.clear();
+    return false;
+  }
+  entry.count++;
+  return entry.count > WRITE_LIMIT_PER_MIN;
+}
+
+// ---- static files: explicit allowlist, no path joining with user input ----
+const STATIC = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/index.html': ['index.html', 'text/html; charset=utf-8'],
+  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
+  '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
+};
+
+const SECURITY_HEADERS = {
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+};
+
+function send(res, status, body, headers = {}) {
+  const payload = typeof body === 'string' ? body : JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...SECURITY_HEADERS,
+    ...headers,
+  });
+  res.end(payload);
+}
+
+function sendError(res, err) {
+  if (err instanceof GateError) {
+    return send(res, err.status, { error: { code: err.code, message: err.message, details: err.details } });
+  }
+  console.error('[seance] unexpected error:', err);
+  return send(res, 500, { error: { code: 'internal', message: 'Internal error' } });
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    const type = req.headers['content-type'] || '';
+    if (!type.includes('application/json')) {
+      return reject(new GateError(415, 'unsupported_media_type', 'Send Content-Type: application/json'));
+    }
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new GateError(413, 'too_large', `Body must be at most ${MAX_BODY_BYTES} bytes`));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {});
+      } catch {
+        reject(new GateError(400, 'invalid_json', 'Body is not valid JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function agentFrom(req) {
+  const entry = findKey(AGENTS, req.headers['x-seance-agent-key']);
+  if (!entry) throw new GateError(401, 'unauthorized', 'Missing or invalid x-seance-agent-key');
+  return entry.name ?? validateName(req.headers['x-seance-agent'] || 'agent', 'x-seance-agent');
+}
+
+function reviewerFrom(req, bodyName) {
+  const entry = findKey(REVIEWERS, req.headers['x-seance-reviewer-key']);
+  if (!entry) throw new GateError(401, 'unauthorized', 'Missing or invalid x-seance-reviewer-key');
+  return entry.name ?? validateName(bodyName, 'reviewer');
+}
+
+function anyRole(req) {
+  if (findKey(REVIEWERS, req.headers['x-seance-reviewer-key'])) return 'reviewer';
+  if (findKey(AGENTS, req.headers['x-seance-agent-key'])) return 'agent';
+  throw new GateError(401, 'unauthorized', 'Send x-seance-reviewer-key or x-seance-agent-key');
+}
+
+const DEMO_SPIRITS = [
+  {
+    agent: 'kiro-agent',
+    tool: 'read_logs',
+    target: 'payments-api',
+    environment: 'staging',
+    args: { since: '1h', level: 'error' },
+    justification: 'Look for the cause of the checkout timeouts reported this morning.',
+  },
+  {
+    agent: 'kiro-agent',
+    tool: 'update_ticket',
+    target: 'JIRA-4411',
+    environment: 'staging',
+    args: { status: 'In Review', comment: 'Fix ready in PR #212' },
+    justification: 'Keep the ticket in sync with the pull request.',
+  },
+  {
+    agent: 'kiro-agent',
+    tool: 'deploy_service',
+    target: 'checkout-web',
+    environment: 'production',
+    args: { version: '2026.12.03-rc2', replicas: 3, strategy: 'canary', canaryPercent: 10 },
+    justification: 'Ship the checkout timeout fix that passed staging tests.',
+  },
+  {
+    agent: 'support-bot',
+    tool: 'send_email',
+    target: 'customers-affected-2026-12-02',
+    environment: 'production',
+    args: { template: 'outage-apology', recipients: 4210, includeCoupon: true },
+    justification: 'Apologise to customers affected by yesterday\'s checkout outage.',
+  },
+  {
+    agent: 'kiro-agent',
+    tool: 'drop_table',
+    target: 'orders_archive_2019',
+    environment: 'production',
+    args: { table: 'orders_archive_2019', cascade: true },
+    justification: 'Free 40 GB of storage; the 2019 archive was exported to cold storage last week.',
+  },
+];
+
+async function route(req, res, url) {
+  const { pathname } = url;
+  const method = req.method;
+  const isWrite = method === 'POST';
+  if (isWrite && rateLimited(req)) throw new GateError(429, 'rate_limited', 'Too many write requests; slow down');
+
+  if (method === 'GET' && pathname === '/api/health') return send(res, 200, { ok: true });
+
+  if (method === 'GET' && pathname === '/api/config') {
+    const body = { demoMode: DEMO_MODE, identityBoundKeys: configured, policy: describePolicy(policy) };
+    if (DEMO_MODE) body.demoKeys = { agent: AGENTS[0].key, reviewer: REVIEWERS[0].key };
+    return send(res, 200, body);
+  }
+
+  if (method === 'GET' && pathname === '/api/stream') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-store',
+      Connection: 'keep-alive',
+      ...SECURITY_HEADERS,
+    });
+    res.write('retry: 3000\n\n');
+    streams.add(res);
+    req.on('close', () => streams.delete(res));
+    return;
+  }
+
+  if (method === 'GET' && pathname === '/api/whoami') {
+    const reviewer = findKey(REVIEWERS, req.headers['x-seance-reviewer-key']);
+    if (reviewer) return send(res, 200, { role: 'reviewer', name: reviewer.name });
+    const agent = findKey(AGENTS, req.headers['x-seance-agent-key']);
+    if (agent) return send(res, 200, { role: 'agent', name: agent.name });
+    throw new GateError(401, 'unauthorized', 'Key not recognised');
+  }
+
+  if (pathname === '/api/pacts') {
+    if (method === 'GET') {
+      anyRole(req);
+      return send(res, 200, { pacts: seance.listPacts({ status: url.searchParams.get('status') || undefined }), stats: seance.stats() });
+    }
+    if (method === 'POST') {
+      const agent = agentFrom(req);
+      const body = await readJson(req);
+      return send(res, 201, { pact: seance.requestPact(body, agent) });
+    }
+  }
+
+  const pactMatch = pathname.match(/^\/api\/pacts\/(pact_[0-9a-f-]{36})(\/decision|\/redeem)?$/);
+  if (pactMatch) {
+    const [, id, action] = pactMatch;
+    if (!action && method === 'GET') {
+      anyRole(req);
+      return send(res, 200, { pact: seance.getPact(id) });
+    }
+    if (action === '/decision' && method === 'POST') {
+      const body = await readJson(req);
+      const reviewer = reviewerFrom(req, body.reviewer);
+      return send(res, 200, { pact: seance.decide(id, { decision: body.decision, reviewer, note: body.note }) });
+    }
+    if (action === '/redeem' && method === 'POST') {
+      const agent = agentFrom(req);
+      const body = await readJson(req);
+      return send(res, 200, { ok: true, pact: seance.redeem(id, body, agent) });
+    }
+  }
+
+  if (method === 'GET' && pathname === '/api/ledger') {
+    anyRole(req);
+    return send(res, 200, seance.ledger({ limit: url.searchParams.get('limit'), offset: url.searchParams.get('offset') }));
+  }
+
+  if (method === 'GET' && pathname === '/api/ledger/verify') {
+    anyRole(req);
+    return send(res, 200, seance.verifyLedger());
+  }
+
+  if (method === 'POST' && pathname === '/api/demo/summon') {
+    if (!DEMO_MODE) throw new GateError(404, 'not_found', 'Demo mode is off');
+    anyRole(req);
+    const created = DEMO_SPIRITS.map(({ agent, ...action }) => seance.requestPact(action, agent));
+    return send(res, 201, { pacts: created });
+  }
+
+  if (pathname.startsWith('/api/')) throw new GateError(404, 'not_found', `No route for ${method} ${pathname}`);
+
+  const file = method === 'GET' ? STATIC[pathname] : undefined;
+  if (file) {
+    const content = fs.readFileSync(path.join(root, 'public', file[0]));
+    res.writeHead(200, { 'Content-Type': file[1], 'Cache-Control': 'no-cache', ...SECURITY_HEADERS });
+    return res.end(content);
+  }
+  throw new GateError(404, 'not_found', 'Not found');
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    await route(req, res, url);
+  } catch (err) {
+    if (!res.headersSent) sendError(res, err);
+    else res.end();
+  }
+});
+
+setInterval(() => seance.sweepExpired(), 15_000).unref();
+setInterval(() => {
+  for (const res of streams) res.write(': keep-alive\n\n');
+}, 25_000).unref();
+
+server.listen(PORT, HOST, () => {
+  const check = seance.verifyLedger();
+  console.log(`[seance] listening on http://localhost:${PORT}`);
+  console.log(`[seance] mode: ${DEMO_MODE ? 'DEMO (shared published keys; do not use for real actions)' : 'configured keys'}`);
+  console.log(`[seance] ledger: ${check.ok ? `intact, ${check.length} events` : `BROKEN at #${check.brokenAt}: ${check.reason}`}`);
+});

@@ -1,0 +1,6 @@
+node_modules/
+data/
+*.tmp
+.scratch/
+.env
+# Keep the .kiro directory committed: judges need specs, hooks and steering.
