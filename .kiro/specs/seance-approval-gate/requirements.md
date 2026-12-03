@@ -128,6 +128,22 @@ Behavioural scenarios live in OpenSpec format:
 9. WHEN requests are waiting THEN the hero SHALL explain the most urgent request in plain language and offer a direct “Review actions now” path to the queue.
 10. WHEN a sidebar tab is activated by pointer or keyboard THEN the UI SHALL reveal, focus and scroll to its associated panel; tabs and panels SHALL be connected with `aria-controls` and `aria-labelledby`, and arrow/Home/End keys SHALL navigate the tab list.
 
+### Requirement 9: Live agent runs
+
+**User story:** As a judge or a prospective user, I want to watch real agents ask for, misuse and finally use one approval, so that I can see what the binding prevents.
+
+Scenarios: #[[file:openspec/specs/live-agent-runs/spec.md]]
+
+#### Acceptance criteria
+
+1. The system SHALL run a multi-agent workflow (planner, release, QA, audit) that calls Séance over HTTP with a separate key per agent.
+2. The engine SHALL be switchable between the built-in orchestrator and Agent Force; reasoning SHALL be switchable between scripted (labelled "no LLM") and a live OpenAI-compatible or Bedrock Mantle provider.
+3. Model output SHALL be validated against a fixed demo action schema before it can become a pact.
+4. WHEN a human approves THEN the audit agent's redemption SHALL be refused (`wrong_agent`); WHEN the drift test is on THEN the changed redemption SHALL break the pact; the replay after execution SHALL be refused (`already_redeemed`).
+5. The protected adapter SHALL write at most one local artifact per pact, only after a successful redemption, and SHALL report its SHA-256.
+6. IF Séance accepts an attempt it should refuse THEN the run SHALL fail with a security failure.
+7. Only one run SHALL be active at a time; starting and cancelling SHALL require a reviewer key.
+
 ### Non-functional requirements
 
 - **Zero dependencies:** Node.js 20+ standard library only, so `node src/server.js` works after cloning.

@@ -89,7 +89,16 @@ class Cdp {
 const serverPort = await freePort();
 const debugPort = await freePort();
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'seance-browser-'));
-const serverEnv = { ...process.env, PORT: String(serverPort), HOST: '127.0.0.1', SEANCE_DATA_FILE: path.join(tempDir, 'seance.json') };
+const serverEnv = {
+  ...process.env,
+  PORT: String(serverPort),
+  HOST: '127.0.0.1',
+  SEANCE_DATA_FILE: path.join(tempDir, 'seance.json'),
+  DEMO_ADAPTER_ENABLED: 'true',
+  DEMO_ARTIFACT_DIR: path.join(tempDir, 'artifacts'),
+  LLM_PROVIDER: 'scripted',
+  ORCHESTRATOR_POLL_MS: '200',
+};
 delete serverEnv.SEANCE_AGENT_KEYS;
 delete serverEnv.SEANCE_REVIEWER_KEYS;
 
@@ -140,6 +149,32 @@ try {
   await cdp.evaluate("document.querySelector('#tab-ledger').click()");
   await waitFor(() => cdp.evaluate("document.querySelectorAll('#ledger-rows tr').length >= 9"), 'Ledger did not render new approval events');
   console.log('✓ audit ledger rendered the browser decision');
+
+  // Full live agent run, approved by a human through the UI.
+  const approveRunPact = async (reviewer) => {
+    await cdp.evaluate(`document.querySelector('#reviewer-name').value=${JSON.stringify(reviewer)};document.querySelector('#reviewer-name').dispatchEvent(new Event('input'))`);
+    await cdp.evaluate("document.querySelector('.run-callout button').click()");
+    await waitFor(() => cdp.evaluate("[...document.querySelectorAll('#list-pending .pact')].some(c => c.getAttribute('aria-label').startsWith('deploy_demo_release'))"), 'Run pact did not reach the review queue');
+    await cdp.evaluate("[...document.querySelectorAll('#list-pending .pact')].find(c => c.getAttribute('aria-label').startsWith('deploy_demo_release')).querySelector('.approve').click()");
+    await waitFor(() => cdp.evaluate("document.querySelector('#decision-dialog').open"), 'Run approval dialog did not open');
+    await cdp.evaluate("document.querySelector('#decision-submit').click()");
+    await waitFor(() => cdp.evaluate("!document.querySelector('#decision-dialog').open"), 'Run approval dialog did not close');
+    await cdp.evaluate("document.querySelector('#tab-run').click()");
+  };
+
+  await cdp.evaluate("document.querySelector('#tab-run').click()");
+  await waitFor(() => cdp.evaluate("!document.querySelector('#run-start').disabled"), 'Run form did not become ready');
+  await cdp.evaluate("document.querySelector('#run-start').click()");
+  await waitFor(() => cdp.evaluate("!!document.querySelector('.run-callout')"), 'Run did not pause for the first human approval');
+  console.log('✓ live run planned, proposed, reviewed and paused for a human');
+  await approveRunPact('Morticia');
+  await waitFor(() => cdp.evaluate("[...document.querySelectorAll('.run-step.blocked')].length === 2 && !!document.querySelector('.run-callout')"), 'Wrong-agent and drift refusals did not appear, or the run did not pause again');
+  console.log('✓ Séance refused the wrong agent and the drifted arguments');
+  await approveRunPact('Gomez');
+  await waitFor(() => cdp.evaluate("document.querySelector('.run-status').textContent === 'Completed' && !!document.querySelector('.artifact-card') && document.querySelectorAll('.run-step.blocked').length === 3"), 'Run did not complete with an artifact and a refused replay', 20_000);
+  console.log('✓ protected adapter wrote one artifact; replay refused; ledger verified');
+  const artifacts = fs.readdirSync(path.join(tempDir, 'artifacts'));
+  if (artifacts.length !== 1) throw new Error(`Expected exactly one artifact, found ${artifacts.length}`);
   console.log('Live browser smoke test passed.');
 } catch (error) {
   console.error(error.message);

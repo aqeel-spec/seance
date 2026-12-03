@@ -42,6 +42,12 @@ await seance.guard(
 );
 ```
 
+## Live agent run
+
+Open **Live agent run**, press **Start live run**, and approve twice in the review queue. Planner, release, QA and audit agents (each with its own key) plan a release, ask for a pact, and then try to misuse it. Séance refuses the wrong agent, the drifted arguments and the replay. The protected adapter writes exactly one local release plan with a SHA-256 checksum; nothing is deployed.
+
+Choose the engine (built-in or Agent Force) and the reasoning (scripted, or a live Bedrock Mantle / OpenAI-compatible model) per run. See [docs/ORCHESTRATION.md](docs/ORCHESTRATION.md).
+
 ## Secure local credentials
 
 The private credential file is `.env` in the repository root. It is ignored by Git. Generate it from `.env.example`, then run:
@@ -77,13 +83,13 @@ If neither key variable is set, Séance runs in demo mode on loopback with share
 ## Tests
 
 ```
-npm test                # 68 domain, HTTP and MCP tests
-npm run test:browser    # real Edge/Chrome: tabs, focus, approval, SSE and ledger
+npm test                # 78 domain, HTTP, MCP and orchestrator tests
+npm run test:browser    # real Edge/Chrome: tabs, focus, approval, SSE, ledger and a full live agent run
 ```
 
 ## Docs
 
-[API](docs/API.md) · [MCP](docs/MCP.md) · [Policy](docs/POLICY.md) · [Deploy](docs/DEPLOY.md) · [Code review and fixes](docs/REVIEW.md)
+[API](docs/API.md) · [Live agent runs](docs/ORCHESTRATION.md) · [MCP](docs/MCP.md) · [Policy](docs/POLICY.md) · [Deploy](docs/DEPLOY.md) · [Code review and fixes](docs/REVIEW.md)
 
 ## Repository map
 

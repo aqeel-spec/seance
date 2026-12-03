@@ -58,6 +58,15 @@
 - [x] 11a. Code review (`docs/REVIEW.md`) and fixes for C1, H1–H4, M1, M3, M4, M7 and most low findings
 - [ ] 11b. Remaining review items: M5 rate limiter, M6 save rollback, L8 SSE caps, external ledger anchor
 - [ ] 12. Deploy a public demo instance (Render / Fly / Railway) and record the URL in README
-- [ ] 12a. After product-direction approval, build one enforced Agent Force demo adapter described in `docs/PRODUCT_VALIDATION.md`; do not copy the whole orchestration platform
+- [x] 12a. Live agent runs (`src/orchestrator/`, `docs/ORCHESTRATION.md`)
+  - [x] Built-in orchestrator with planner, release, QA and audit agents using separate keys over HTTP
+  - [x] Providers: scripted (no LLM), Bedrock Mantle, OpenAI-compatible; no silent fallback
+  - [x] Agent Force engine (CEO goal decomposition) behind the same gate; switchable per run
+  - [x] Protected adapter: redeem-then-write, one artifact per pact, SHA-256 evidence
+  - [x] UI tab with timeline, provider/engine badges, human callout and artifact card
+  - [x] 10 orchestrator tests and a browser run approved through the UI
+  - _Requirements: 9.1–9.7_
+- [ ] 12b. Verify a live Bedrock run end to end (the current BEDROCK_API_KEY is expired)
+- [ ] 12c. Verify the Agent Force engine against a running Agent Force instance
 - [ ] 13. Per-environment policies and Slack/Teams approval buttons
 - [ ] 14. SQLite / Postgres store behind the `Store` interface

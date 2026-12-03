@@ -276,12 +276,16 @@ async function refresh() {
     $('#identity-status').textContent = '';
     renderLists();
     verifyLedger();
+    refreshRuns();
     if (state.tab === 'ledger') renderLedger();
   } catch (error) {
     state.pacts = [];
     renderLists();
     $('#identity-status').textContent = error.status === 401 ? 'Enter a valid reviewer key to open the command center.' : `Cannot reach Séance: ${error.message}`;
     verifyLedger();
+    state.orchestrator = null;
+    state.runs = [];
+    renderRun();
   }
 }
 async function summon() {
@@ -350,6 +354,172 @@ $('#redeem-form').addEventListener('submit', async (event) => {
     out.textContent = changes ? `${error.message}\nChanged fields:\n${changes}` : error.message;
   }
   refresh();
+});
+
+// ---------- live agent run ----------
+const AGENT_LABEL = {
+  planner: 'planner',
+  'release-agent': 'release-agent',
+  'qa-agent': 'qa-agent',
+  'audit-agent': 'audit-agent',
+  human: 'human reviewer',
+  adapter: 'protected adapter',
+};
+const STEP_STATE = {
+  running: ['…', 'Working'],
+  waiting: ['⏳', 'Needs you'],
+  done: ['✓', 'Done'],
+  blocked: ['⛔', 'Blocked by Séance'],
+  failed: ['✗', 'Failed'],
+  skipped: ['–', 'Skipped'],
+};
+const RUN_STATUS = { running: 'Running', waiting_human: 'Waiting for you', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' };
+const RUN_OUTCOME = {
+  executed_once: 'The exact approved action ran once. Every other attempt was refused.',
+  stopped_rejected: 'A human blocked the action. Nothing was executed.',
+  stopped_expired: 'The approval window expired. Nothing was executed.',
+  stopped_by_qa: 'The QA agent rejected the proposal before it reached a human.',
+};
+state.orchestrator = null;
+state.runs = [];
+
+function fillSelect(select, options, preferred) {
+  const previous = select.value;
+  select.replaceChildren(...options.map((o) =>
+    h('option', { value: o.id, disabled: !o.available, title: o.reason || '' }, o.available ? o.label : `${o.label} (unavailable)`)));
+  const pick = [previous, preferred].find((v) => options.some((o) => o.id === v && o.available)) ?? options.find((o) => o.available)?.id;
+  if (pick) select.value = pick;
+}
+
+function renderRunConfig() {
+  const cfg = state.orchestrator;
+  const note = $('#run-config-note');
+  const start = $('#run-start');
+  if (!cfg) {
+    note.textContent = 'Enter a reviewer key to load the orchestrator.';
+    start.disabled = true;
+    return;
+  }
+  fillSelect($('#run-engine'), cfg.engines, cfg.defaultEngine);
+  fillSelect($('#run-provider'), cfg.providers, 'scripted');
+  const engine = cfg.engines.find((e) => e.id === $('#run-engine').value);
+  const provider = cfg.providers.find((p) => p.id === $('#run-provider').value);
+  const unavailable = [...cfg.engines, ...cfg.providers].filter((o) => !o.available && o.reason);
+  const notes = [];
+  if (!cfg.enabled) notes.push(cfg.reason);
+  if (provider && !provider.live) notes.push('Scripted agents return fixed answers without calling a model. Séance, the keys, the policy and the ledger are all real.');
+  if (provider?.live && provider.models) notes.push(`Models: planner ${provider.models.planner}, release ${provider.models.release}, QA ${provider.models.qa}.`);
+  for (const o of unavailable) if (o.reason !== cfg.reason) notes.push(`${o.label}: ${o.reason}`);
+  note.textContent = notes.join(' ');
+  note.classList.toggle('warn', !cfg.enabled || unavailable.length > 0);
+  const active = state.runs[0] && ['running', 'waiting_human'].includes(state.runs[0].status);
+  start.disabled = !cfg.enabled || !engine?.available || !provider?.available || active;
+  $('#run-cancel').hidden = !active;
+}
+
+function stepCard(step) {
+  const [icon, label] = STEP_STATE[step.status] ?? ['?', step.status];
+  const agent = AGENT_LABEL[step.agent] ?? step.agent;
+  const chipClass = step.agent === 'human' ? ' human' : step.agent === 'adapter' ? ' adapter' : '';
+  const d = step.data ?? {};
+  const extras = [];
+  if (d.plan?.steps) extras.push(h('ol', { class: 'step-list' }, d.plan.steps.map((s) => h('li', {}, h('b', { text: `${s.owner}: ` }), s.task))));
+  if (d.action) extras.push(h('pre', { text: JSON.stringify(d.action, null, 2) }));
+  if (d.qa) extras.push(h('ul', { class: 'step-list' }, [...d.qa.risks.map((r) => h('li', {}, h('b', { text: 'Risk: ' }), r)), ...d.qa.checks.map((c) => h('li', {}, h('b', { text: 'Check: ' }), c))]));
+  if (d.riskReasons) extras.push(h('span', { class: 'step-meta', text: `pact ${d.pactId.slice(5, 13)} · ${d.riskReasons.join('; ')}` }));
+  if (d.injected) extras.push(h('span', { class: 'step-meta', text: 'Injected by the orchestrator to simulate a compromised or buggy executor.' }));
+  const meta = [d.model && d.model !== 'scripted' ? `model ${d.model}` : null, d.latencyMs ? `${(d.latencyMs / 1000).toFixed(1)}s` : null, d.tokens ? `${d.tokens} tokens` : null].filter(Boolean);
+  return h('li', { class: `run-step ${step.status}` },
+    h('span', { class: 'step-icon', 'aria-hidden': 'true', text: icon }),
+    h('div', { class: 'step-body' },
+      h('div', { class: 'step-head' }, h('span', { class: `agent-chip${chipClass}`, text: agent }), h('b', { text: step.title }), h('span', { class: 'step-state', text: label })),
+      step.detail ? h('p', { class: 'step-detail', text: step.detail }) : null,
+      extras,
+      meta.length ? h('span', { class: 'step-meta', text: meta.join(' · ') }) : null,
+    ),
+  );
+}
+
+function renderRun() {
+  const run = state.runs[0];
+  const view = $('#run-view');
+  $('#count-run').textContent = run ? (run.status === 'waiting_human' ? '!' : run.steps.length) : '–';
+  if (!run) {
+    view.replaceChildren(h('div', { class: 'run-empty' },
+      h('h3', { text: 'No run yet' }),
+      h('p', { text: 'Start a run. The agents will plan, propose an exact action and ask you to approve it. Then they will try to misuse that approval, and Séance will refuse.' })));
+    renderRunConfig();
+    return;
+  }
+  const badges = [
+    h('span', { class: 'badge', text: run.engineLabel }),
+    h('span', { class: `badge ${run.provider.live ? 'live' : 'scripted'}`, text: run.provider.label }),
+  ];
+  const summary = h('div', { class: 'run-summary' },
+    h('div', {},
+      h('span', { class: `run-status ${run.status}`, text: RUN_STATUS[run.status] ?? run.status }),
+      h('h3', { text: run.goal }),
+      h('p', { text: run.error ? `Stopped: ${run.error}` : RUN_OUTCOME[run.outcome] ?? `Started by ${run.startedBy} · ${time(run.createdAt)}` })),
+    h('div', { class: 'run-badges' }, badges));
+  const callout = run.status === 'waiting_human'
+    ? h('div', { class: 'run-callout' },
+      h('div', {}, h('b', { text: 'Your decision is needed' }), h('span', { text: 'The release agent is paused until you approve or block its exact action.' })),
+      h('button', { type: 'button', onclick: () => activateTab($('#tab-pending')) }, 'Open review queue'))
+    : null;
+  const artifact = run.artifact
+    ? h('div', { class: 'artifact-card' },
+      h('b', { text: 'Evidence: one demo release plan written' }),
+      h('span', { text: `${run.artifact.name} · ${run.artifact.bytes} bytes · redeemed from pact ${run.artifact.pactId.slice(5, 13)}` }),
+      h('code', { text: `sha256 ${run.artifact.checksum}` }),
+      h('span', { text: 'Written by the protected adapter after an exact redemption. No service was deployed.' }))
+    : null;
+  view.replaceChildren(summary, callout ?? '', h('ol', { class: 'run-steps' }, run.steps.map(stepCard)), artifact ?? '');
+  renderRunConfig();
+}
+
+async function refreshRuns() {
+  try {
+    if (!state.orchestrator) state.orchestrator = await api('/api/orchestrator');
+    state.runs = (await api('/api/runs')).runs;
+  } catch {
+    state.orchestrator = null;
+    state.runs = [];
+  }
+  renderRun();
+}
+
+$('#run-engine').addEventListener('change', renderRunConfig);
+$('#run-provider').addEventListener('change', renderRunConfig);
+$('#run-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('#run-error').textContent = '';
+  $('#run-start').disabled = true;
+  try {
+    const { run } = await api('/api/runs', {
+      method: 'POST',
+      body: {
+        goal: $('#run-goal').value,
+        engine: $('#run-engine').value,
+        provider: $('#run-provider').value,
+        includeDriftTest: $('#run-drift').checked,
+        reviewer: nameInput.value.trim(),
+      },
+    });
+    state.runs = [run, ...state.runs];
+    renderRun();
+    toast('Run started. The agents are planning; you will be asked to approve.');
+  } catch (error) {
+    $('#run-error').textContent = error.message;
+    renderRunConfig();
+  }
+});
+$('#run-cancel').addEventListener('click', async () => {
+  const run = state.runs[0];
+  if (!run) return;
+  try {
+    await api(`/api/runs/${run.id}/cancel`, { method: 'POST', body: { reviewer: nameInput.value.trim() } });
+    toast('Cancel requested. The run stops at its next step.');
+  } catch (error) { toast(error.message, true); }
 });
 
 // ---------- navigation ----------

@@ -31,6 +31,11 @@
           <span class="nav-copy"><b>Review queue</b><small>Needs your attention</small></span>
           <span class="count" id="count-pending">0</span>
         </button>
+        <button id="tab-run" role="tab" data-tab="run" aria-controls="panel-run" aria-selected="false" tabindex="-1">
+          <span class="nav-icon" aria-hidden="true">▶</span>
+          <span class="nav-copy"><b>Live agent run</b><small>Agents vs. the gate</small></span>
+          <span class="count" id="count-run">–</span>
+        </button>
         <button id="tab-sealed" role="tab" data-tab="sealed" aria-controls="panel-sealed" aria-selected="false" tabindex="-1">
           <span class="nav-icon" aria-hidden="true">✓</span>
           <span class="nav-copy"><b>Protected actions</b><small>Approved or executed</small></span>
@@ -171,6 +176,34 @@
             <p>Each approval is locked to one exact tool, target, environment and set of arguments.</p>
           </div>
           <div class="grid" id="list-pending"></div>
+        </section>
+
+        <section class="panel" id="panel-run" role="tabpanel" aria-labelledby="tab-run" tabindex="-1" hidden>
+          <div class="panel-heading">
+            <div><p class="eyebrow">Live agent run</p><h2>Watch agents ask. Watch the gate hold.</h2></div>
+            <p>Each agent uses its own key against the live gate. Every refusal in the timeline is returned by Séance itself. The only side effect is a local release-plan file.</p>
+          </div>
+          <form id="run-form" class="run-form" novalidate>
+            <label class="run-goal">Goal for the agents
+              <textarea id="run-goal" rows="2" maxlength="500">Prepare a safe canary release for checkout-demo</textarea>
+            </label>
+            <div class="run-options">
+              <label>Orchestration engine
+                <select id="run-engine"></select>
+              </label>
+              <label>Agent reasoning
+                <select id="run-provider"></select>
+              </label>
+              <label class="check"><input type="checkbox" id="run-drift" checked> Include drift test (changes replicas after approval)</label>
+            </div>
+            <p id="run-config-note" class="run-note"></p>
+            <div class="run-actions">
+              <button id="run-start" type="submit">Start live run</button>
+              <button id="run-cancel" type="button" class="ghost" hidden>Cancel run</button>
+            </div>
+            <p id="run-error" class="error" role="alert"></p>
+          </form>
+          <div id="run-view" class="run-view" aria-live="polite"></div>
         </section>
 
         <section class="panel" id="panel-sealed" role="tabpanel" aria-labelledby="tab-sealed" tabindex="-1" hidden>

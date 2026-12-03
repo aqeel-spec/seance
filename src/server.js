@@ -9,6 +9,7 @@ import { Store } from './core/store.js';
 import { loadPolicy, describePolicy } from './core/policy.js';
 import { Seance } from './core/seance.js';
 import { GateError, identityKey, validateName } from './core/validate.js';
+import { RunManager } from './orchestrator/runs.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
@@ -70,6 +71,34 @@ function broadcast() {
 const store = new Store(DATA_FILE);
 const policy = loadPolicy(POLICY_FILE);
 const seance = new Seance({ store, policy, onChange: broadcast, maxPacts: Number(env.SEANCE_MAX_PACTS) || 1000 });
+
+// ---- built-in orchestrator: drives the gate through its own HTTP API with separate agent keys ----
+function orchestratorAgents() {
+  const releaseName = env.ORCHESTRATOR_RELEASE_AGENT || 'release-agent';
+  const auditName = env.ORCHESTRATOR_AUDIT_AGENT || 'audit-agent';
+  if (DEMO_MODE) {
+    return { agents: { release: { key: AGENTS[0].key, name: releaseName }, audit: { key: AGENTS[0].key, name: auditName } } };
+  }
+  const find = (name) => AGENTS.find((a) => identityKey(a.name) === identityKey(name));
+  const release = find(releaseName);
+  const audit = find(auditName);
+  if (!release || !audit) {
+    return { agents: null, reason: `SEANCE_AGENT_KEYS must contain ${releaseName} and ${auditName} for live runs` };
+  }
+  return { agents: { release: { key: release.key, name: release.name }, audit: { key: audit.key, name: audit.name } } };
+}
+
+const orchestratorIdentity = orchestratorAgents();
+const adapterEnabled = (env.DEMO_ADAPTER_ENABLED ?? 'true').toLowerCase() !== 'false';
+const runs = new RunManager({
+  env,
+  baseUrl: `http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${PORT}`,
+  agents: orchestratorIdentity.agents,
+  artifactDir: path.resolve(root, env.DEMO_ARTIFACT_DIR || path.join('data', 'artifacts')),
+  enabled: adapterEnabled && Boolean(orchestratorIdentity.agents),
+  disabledReason: !adapterEnabled ? 'Set DEMO_ADAPTER_ENABLED=true in .env and restart to enable live runs' : orchestratorIdentity.reason,
+  onChange: broadcast,
+});
 
 // ---- tiny fixed-window rate limiter for writes ----
 const WRITE_LIMIT_PER_MIN = Number(env.SEANCE_WRITE_LIMIT) || 60;
@@ -301,6 +330,37 @@ async function route(req, res, url) {
   if (method === 'GET' && pathname === '/api/ledger/verify') {
     anyRole(req);
     return send(res, 200, seance.verifyLedger());
+  }
+
+  if (method === 'GET' && pathname === '/api/orchestrator') {
+    anyRole(req);
+    return send(res, 200, runs.describe());
+  }
+
+  if (pathname === '/api/runs') {
+    if (method === 'GET') {
+      anyRole(req);
+      return send(res, 200, { runs: runs.list() });
+    }
+    if (method === 'POST') {
+      const body = await readJson(req);
+      const reviewer = reviewerFrom(req, body.reviewer);
+      return send(res, 202, { run: runs.start(body, reviewer) });
+    }
+  }
+
+  const runMatch = pathname.match(/^\/api\/runs\/(run_[0-9a-f-]{36})(\/cancel)?$/);
+  if (runMatch) {
+    const [, id, action] = runMatch;
+    if (!action && method === 'GET') {
+      anyRole(req);
+      return send(res, 200, { run: runs.get(id) });
+    }
+    if (action === '/cancel' && method === 'POST') {
+      const body = await readJson(req);
+      reviewerFrom(req, body.reviewer);
+      return send(res, 200, { run: runs.cancel(id) });
+    }
   }
 
   if (method === 'POST' && pathname === '/api/demo/summon') {
