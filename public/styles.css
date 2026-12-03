@@ -469,3 +469,5 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
 .progress-fill.progress-0 { width: 0; }
 .progress-fill.progress-50 { width: 50%; }
 .progress-fill.progress-100 { width: 100%; }
+
+.panel:focus { outline: 2px solid rgba(124, 232, 255, 0.34); outline-offset: 8px; }

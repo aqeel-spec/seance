@@ -12,9 +12,12 @@
   },
   "scripts": {
     "start": "node src/server.js",
+    "start:env": "node --env-file=.env src/server.js",
     "mcp": "node src/mcp.js",
+    "mcp:env": "node --env-file=.env src/mcp.js",
     "lint": "node scripts/check.js",
     "test": "node --test test/*.test.js",
+    "test:browser": "node scripts/browser-smoke.js",
     "verify-ledger": "node scripts/verify-ledger.js",
     "example:deploy": "node examples/guarded-deploy.js"
   }

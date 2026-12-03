@@ -124,3 +124,13 @@ The reviewer UI uses a modern AI action command-center layout. A persistent cont
 A real-state flow visualizes `agent request → policy classification → human decision → exact execution`. Counts come only from loaded pact state; the UI does not simulate agent activity. The hero summarizes the highest-risk pending pact and links directly to the queue. Review cards then present consequence before implementation detail: requester, requested operation, target/environment, justification, policy reason, approval progress, exact payload and action hash. Primary actions use plain language: **Approve exact action** and **Block action**.
 
 The visual language uses dark operational surfaces, cyan for the human-control action, green for verified state, and the existing four risk colors. The séance terms remain secondary risk labels (Whisper, Murmur, Howl, Banshee), always paired with the plain risk level. All agent text is still built through the `h()` helper and `textContent`; CSP, keyboard focus and reduced-motion behavior remain unchanged.
+
+### Navigation and live-browser verification
+
+Sidebar tabs use complete tab relationships (`id`, `aria-controls`, `aria-labelledby`, roving `tabindex`). Activating any tab reveals its panel, transfers programmatic focus to that panel and scrolls it to the top of the viewport, with reduced-motion behavior respected. Arrow keys move between adjacent tabs; Home and End select the first and last tab.
+
+`scripts/browser-smoke.js` starts an isolated demo server and a real installed Edge/Chrome process through the DevTools Protocol. It verifies demo requests, all five tab focus/scroll destinations, a browser approval, the resulting SSE count update, and ledger rendering. It uses Node built-ins and a temporary browser profile only.
+
+### Local credential files
+
+The root `.env` is ignored and holds generated local keys for `release-agent`, `audit-agent`, `reviewer-alice` and `reviewer-bob`. `.env.example` is the committed contract and contains placeholders only. `npm run start:env` and `npm run mcp:env` use Node's native `--env-file` flag, so no dotenv dependency or custom parser is needed. Production hosts must use their secret store.

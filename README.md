@@ -42,6 +42,17 @@ await seance.guard(
 );
 ```
 
+## Secure local credentials
+
+The private credential file is `.env` in the repository root. It is ignored by Git. Generate it from `.env.example`, then run:
+
+```
+npm run start:env   # server reads .env
+npm run mcp:env     # MCP bridge reads the same release-agent identity
+```
+
+The safe template `docs/mcp.example.json` uses `node --env-file=.env`, so no real agent key is stored in Git. Kiro blocked this session from editing `.kiro/settings/mcp.json`; replace that file with the template in the editor before connecting secure mode. Keep production credentials in the hosting platform's secret store, not in `.env`.
+
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -60,7 +71,8 @@ If neither key variable is set, Séance runs in demo mode on loopback with share
 ## Tests
 
 ```
-npm test        # 68 tests, node:test, no dependencies
+npm test                # 68 domain, HTTP and MCP tests
+npm run test:browser    # real Edge/Chrome: tabs, focus, approval, SSE and ledger
 ```
 
 ## Docs

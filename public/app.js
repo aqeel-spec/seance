@@ -353,22 +353,46 @@ $('#redeem-form').addEventListener('submit', async (event) => {
 });
 
 // ---------- navigation ----------
-for (const button of document.querySelectorAll('[role="tab"]')) {
-  button.addEventListener('click', () => {
-    state.tab = button.dataset.tab;
-    for (const item of document.querySelectorAll('[role="tab"]')) item.setAttribute('aria-selected', String(item === button));
-    for (const panel of document.querySelectorAll('[role="tabpanel"]')) panel.hidden = panel.id !== `panel-${state.tab}`;
-    if (state.tab === 'ledger') renderLedger().catch((error) => toast(error.message, true));
-    if (window.innerWidth < 780) $(`#panel-${state.tab}`).scrollIntoView({ behavior: 'smooth', block: 'start' });
+const tabButtons = [...document.querySelectorAll('[role="tab"]')];
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+function activateTab(button, { scroll = true } = {}) {
+  state.tab = button.dataset.tab;
+  const panel = $(`#panel-${state.tab}`);
+  for (const item of tabButtons) {
+    const selected = item === button;
+    item.setAttribute('aria-selected', String(selected));
+    item.tabIndex = selected ? 0 : -1;
+  }
+  for (const candidate of document.querySelectorAll('[role="tabpanel"]')) candidate.hidden = candidate !== panel;
+  if (state.tab === 'ledger') renderLedger().catch((error) => toast(error.message, true));
+  if (scroll) {
+    requestAnimationFrame(() => {
+      panel.focus({ preventScroll: true });
+      panel.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+    });
+  }
+}
+
+for (const button of tabButtons) {
+  button.addEventListener('click', () => activateTab(button));
+  button.addEventListener('keydown', (event) => {
+    const current = tabButtons.indexOf(button);
+    let next = null;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') next = (current + 1) % tabButtons.length;
+    if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') next = (current - 1 + tabButtons.length) % tabButtons.length;
+    if (event.key === 'Home') next = 0;
+    if (event.key === 'End') next = tabButtons.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    tabButtons[next].focus();
+    activateTab(tabButtons[next]);
   });
 }
 $('#verify').addEventListener('click', () => verifyLedger(true));
-$('#ledger-badge').addEventListener('click', () => { document.querySelector('[data-tab="ledger"]').click(); verifyLedger(true); });
+$('#ledger-badge').addEventListener('click', () => { activateTab($('#tab-ledger')); verifyLedger(true); });
 $('#summon').addEventListener('click', summon);
-$('#review-now').addEventListener('click', () => {
-  document.querySelector('[data-tab="pending"]').click();
-  $('#panel-pending').scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
+$('#review-now').addEventListener('click', () => activateTab($('#tab-pending')));
 setInterval(() => { for (const el of document.querySelectorAll('[data-expires]')) el.textContent = remaining(el.dataset.expires); }, 1000);
 
 async function boot() {

@@ -7,7 +7,7 @@
 - Methods handled: `initialize`, `ping`, `tools/list`, `tools/call`. Other requests get JSON-RPC error `-32601`.
 - Notifications (messages without an `id`, or with `id: null`) never get a response, whatever their method.
 - A line that parses as JSON but is not an object (an array, a number, a string or `null`) gets error `-32600` with `id: null`. Batches are therefore not supported.
-- Run it by hand with `npm run mcp` or `node src/mcp.js`. `package.json` also declares it as the `seance-mcp` bin.
+- Run demo mode by hand with `npm run mcp`. Run secure local mode with `npm run mcp:env`, which loads the ignored root `.env` file. `package.json` also declares it as the `seance-mcp` bin.
 
 ## Environment variables
 
@@ -28,12 +28,7 @@ Kiro reads MCP servers from `.kiro/settings/mcp.json` in the workspace, or from 
   "mcpServers": {
     "seance": {
       "command": "node",
-      "args": ["src/mcp.js"],
-      "env": {
-        "SEANCE_URL": "http://localhost:6660",
-        "SEANCE_AGENT_KEY": "demo-agent-key",
-        "SEANCE_AGENT_NAME": "kiro-agent"
-      },
+      "args": ["--env-file=.env", "src/mcp.js"],
       "disabled": false,
       "autoApprove": ["seance_pact_status", "seance_verify_ledger"]
     }
@@ -43,10 +38,12 @@ Kiro reads MCP servers from `.kiro/settings/mcp.json` in the workspace, or from 
 
 Steps:
 
-1. Start the gate: `npm start`.
-2. Copy `docs/mcp.example.json` to `.kiro/settings/mcp.json`, or merge the `seance` entry into an existing file.
-3. If you use Séance from another workspace, replace `src/mcp.js` with the absolute path to this repository's `src/mcp.js`. The relative path only works when the process starts in this repository's root.
-4. For a real gate, change `SEANCE_URL` and `SEANCE_AGENT_KEY`. Do not commit real keys.
+1. Copy `.env.example` to `.env`, generate unique values for every `CHANGE_ME` key, and keep `.env` uncommitted. This workspace already has an ignored local `.env` with generated development keys.
+2. Start the secure gate: `npm run start:env`.
+3. Copy `docs/mcp.example.json` to `.kiro/settings/mcp.json`, or merge the `seance` entry into an existing file. This session was not permitted to edit that Kiro settings file automatically.
+4. If Séance lives in another workspace, replace `.env` and `src/mcp.js` with absolute paths. Relative paths only work when the MCP process starts in this repository root.
+
+The env-file approach keeps `SEANCE_AGENT_KEY` out of committed MCP configuration. Production deployments should use the platform secret store instead of a file.
 
 `autoApprove` only skips Kiro's own confirmation prompt for the two read-only tools. It has no effect on pact approval, which always happens in Séance.
 

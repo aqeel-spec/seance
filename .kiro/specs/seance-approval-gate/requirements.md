@@ -126,6 +126,7 @@ Behavioural scenarios live in OpenSpec format:
 7. The UI SHALL provide a command-center overview with waiting, critical, observed-agent and protected-decision counts derived from real pact state.
 8. The UI SHALL visualize the real protection path (agent request → policy classification → human decision → exact execution) and SHALL NOT display fake activity.
 9. WHEN requests are waiting THEN the hero SHALL explain the most urgent request in plain language and offer a direct “Review actions now” path to the queue.
+10. WHEN a sidebar tab is activated by pointer or keyboard THEN the UI SHALL reveal, focus and scroll to its associated panel; tabs and panels SHALL be connected with `aria-controls` and `aria-labelledby`, and arrow/Home/End keys SHALL navigate the tab list.
 
 ### Non-functional requirements
 
@@ -133,6 +134,7 @@ Behavioural scenarios live in OpenSpec format:
 - **Security headers:** strict CSP (`script-src 'self'`), `nosniff`, `frame-ancestors 'none'`.
 - **Limits:** request body 64 KB; 60 writes per IP per minute; 1000 pacts per store (configurable).
 - **Accessibility:** keyboard reachable controls, visible focus, `prefers-reduced-motion` respected.
+- **Credentials:** `.env` SHALL remain gitignored; `.env.example` SHALL contain placeholders only; secure local scripts SHALL use Node's native `--env-file` support without adding a dependency.
 
 ### Out of scope (v1)
 

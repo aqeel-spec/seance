@@ -26,26 +26,26 @@
 
       <div class="sidebar-label">Command center</div>
       <nav class="tabs" role="tablist" aria-label="Séance workspaces">
-        <button role="tab" data-tab="pending" aria-selected="true">
+        <button id="tab-pending" role="tab" data-tab="pending" aria-controls="panel-pending" aria-selected="true" tabindex="0">
           <span class="nav-icon" aria-hidden="true">⌁</span>
           <span class="nav-copy"><b>Review queue</b><small>Needs your attention</small></span>
           <span class="count" id="count-pending">0</span>
         </button>
-        <button role="tab" data-tab="sealed" aria-selected="false">
+        <button id="tab-sealed" role="tab" data-tab="sealed" aria-controls="panel-sealed" aria-selected="false" tabindex="-1">
           <span class="nav-icon" aria-hidden="true">✓</span>
           <span class="nav-copy"><b>Protected actions</b><small>Approved or executed</small></span>
           <span class="count" id="count-sealed">0</span>
         </button>
-        <button role="tab" data-tab="closed" aria-selected="false">
+        <button id="tab-closed" role="tab" data-tab="closed" aria-controls="panel-closed" aria-selected="false" tabindex="-1">
           <span class="nav-icon" aria-hidden="true">×</span>
           <span class="nav-copy"><b>Stopped actions</b><small>Rejected or changed</small></span>
           <span class="count" id="count-closed">0</span>
         </button>
-        <button role="tab" data-tab="ledger" aria-selected="false">
+        <button id="tab-ledger" role="tab" data-tab="ledger" aria-controls="panel-ledger" aria-selected="false" tabindex="-1">
           <span class="nav-icon" aria-hidden="true">⌘</span>
           <span class="nav-copy"><b>Audit ledger</b><small>Every decision, verified</small></span>
         </button>
-        <button role="tab" data-tab="how" aria-selected="false">
+        <button id="tab-how" role="tab" data-tab="how" aria-controls="panel-how" aria-selected="false" tabindex="-1">
           <span class="nav-icon" aria-hidden="true">?</span>
           <span class="nav-copy"><b>How it works</b><small>The protection model</small></span>
         </button>
@@ -165,7 +165,7 @@
           </article>
         </section>
 
-        <section class="panel" id="panel-pending" role="tabpanel">
+        <section class="panel" id="panel-pending" role="tabpanel" aria-labelledby="tab-pending" tabindex="-1">
           <div class="panel-heading">
             <div><p class="eyebrow">Human review queue</p><h2>Understand first. Decide with confidence.</h2></div>
             <p>Each approval is locked to one exact tool, target, environment and set of arguments.</p>
@@ -173,7 +173,7 @@
           <div class="grid" id="list-pending"></div>
         </section>
 
-        <section class="panel" id="panel-sealed" role="tabpanel" hidden>
+        <section class="panel" id="panel-sealed" role="tabpanel" aria-labelledby="tab-sealed" tabindex="-1" hidden>
           <div class="panel-heading">
             <div><p class="eyebrow">Protected actions</p><h2>Approved intent, controlled execution.</h2></div>
             <p>Approved actions can run once with identical arguments. Redeemed pacts can never be reused.</p>
@@ -181,7 +181,7 @@
           <div class="grid" id="list-sealed"></div>
         </section>
 
-        <section class="panel" id="panel-closed" role="tabpanel" hidden>
+        <section class="panel" id="panel-closed" role="tabpanel" aria-labelledby="tab-closed" tabindex="-1" hidden>
           <div class="panel-heading">
             <div><p class="eyebrow">Stopped actions</p><h2>The boundary held.</h2></div>
             <p>These requests were rejected, expired, or changed after approval. None received silent permission.</p>
@@ -189,7 +189,7 @@
           <div class="grid" id="list-closed"></div>
         </section>
 
-        <section class="panel" id="panel-ledger" role="tabpanel" hidden>
+        <section class="panel" id="panel-ledger" role="tabpanel" aria-labelledby="tab-ledger" tabindex="-1" hidden>
           <div class="panel-heading ledger-head">
             <div><p class="eyebrow">Tamper-evident proof</p><h2>Every decision leaves evidence.</h2><p>Each event commits to the one before it. Changing history breaks the chain.</p></div>
             <button id="verify" type="button">Verify audit chain</button>
@@ -203,7 +203,7 @@
           </div>
         </section>
 
-        <section class="panel how" id="panel-how" role="tabpanel" hidden>
+        <section class="panel how" id="panel-how" role="tabpanel" aria-labelledby="tab-how" tabindex="-1" hidden>
           <div class="panel-heading"><div><p class="eyebrow">Protection model</p><h2>Five steps between intent and impact.</h2></div></div>
           <ol class="ritual">
             <li><span>01</span><div><h3>The agent asks</h3><p>The agent declares the exact tool, target, environment, arguments and reason before it acts.</p></div></li>

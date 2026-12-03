@@ -2,12 +2,7 @@
   "mcpServers": {
     "seance": {
       "command": "node",
-      "args": ["src/mcp.js"],
-      "env": {
-        "SEANCE_URL": "http://localhost:6660",
-        "SEANCE_AGENT_KEY": "demo-agent-key",
-        "SEANCE_AGENT_NAME": "kiro-agent"
-      },
+      "args": ["--env-file=.env", "src/mcp.js"],
       "disabled": false,
       "autoApprove": ["seance_pact_status", "seance_verify_ledger"]
     }

@@ -41,15 +41,23 @@
   - `public/index.html`, `styles.css`, `app.js`: modern AI action command center with control rail, live protection path, real-state metrics, recent signals, plain-language review cards, approve/block dialog, binding test and ledger view
   - The most urgent request is summarized in the hero with a direct path to the review queue; no decorative fake activity
   - Responsive layout, visible focus and reduced-motion behavior verified
-  - _Requirements: 8.1–8.9_
+  - Sidebar tabs focus and scroll to their associated panels, expose complete ARIA relationships, and support arrow/Home/End navigation
+  - _Requirements: 8.1–8.10_
 
-- [x] 10. Kiro wiring
-  - Steering, hooks (syntax check on save, ledger check on stop, pact reminder before shell commands), MCP config template in `docs/mcp.example.json` (copy to `.kiro/settings/mcp.json`)
-  - _Requirements: 7.1_
+- [x] 10. Kiro wiring and local credentials
+  - Steering, hooks (syntax check on save, ledger check on stop, pact reminder before shell commands), MCP config template in `docs/mcp.example.json`
+  - `.env.example`, ignored generated `.env`, `start:env` and `mcp:env` scripts keep real keys out of Git
+  - Kiro denied automatic edits to `.kiro/settings/mcp.json`; copy the safe template there manually
+  - _Requirements: 7.1, credential NFR_
+
+- [x] 10a. Live browser smoke test
+  - `scripts/browser-smoke.js` drives real Edge/Chrome UI interactions over CDP with no dependencies
+  - Covers demo requests, every sidebar focus/scroll target, browser approval, SSE count updates and audit-ledger rendering
 
 - [x] 11. Committed automated tests (`npm test`, 68 tests) covering the acceptance criteria and review regressions
 - [x] 11a. Code review (`docs/REVIEW.md`) and fixes for C1, H1–H4, M1, M3, M4, M7 and most low findings
 - [ ] 11b. Remaining review items: M5 rate limiter, M6 save rollback, L8 SSE caps, external ledger anchor
 - [ ] 12. Deploy a public demo instance (Render / Fly / Railway) and record the URL in README
+- [ ] 12a. After product-direction approval, build one enforced Agent Force demo adapter described in `docs/PRODUCT_VALIDATION.md`; do not copy the whole orchestration platform
 - [ ] 13. Per-environment policies and Slack/Teams approval buttons
 - [ ] 14. SQLite / Postgres store behind the `Store` interface
