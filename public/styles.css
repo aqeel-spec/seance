@@ -574,3 +574,7 @@ option:disabled { color: var(--subtle); }
 
 .proof-json { max-height: 46vh; overflow: auto; font-size: .66rem; }
 #proof-dialog { width: min(720px, calc(100vw - 28px)); }
+
+.hero-actions > button.secondary-button { color: var(--ink); background: rgba(14, 25, 44, 0.8); border: 1px solid var(--panel-edge-bright); }
+.empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#reviewer-name[readonly] { color: var(--candle); cursor: not-allowed; }

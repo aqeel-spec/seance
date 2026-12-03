@@ -13,6 +13,7 @@
   "scripts": {
     "start": "node src/server.js",
     "start:env": "node --env-file=.env src/server.js",
+    "start:demo": "node --env-file=.env.demo src/server.js",
     "mcp": "node src/mcp.js",
     "mcp:env": "node --env-file=.env src/mcp.js",
     "lint": "node scripts/check.js",

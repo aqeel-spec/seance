@@ -3,4 +3,5 @@ data/
 *.tmp
 .scratch/
 .env
+.env.demo
 # Keep the .kiro directory committed: judges need specs, hooks and steering.

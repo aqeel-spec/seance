@@ -37,7 +37,7 @@ const EVENT_LABEL = {
   'pact.rejected': 'rejected', 'pact.redeemed': 'executed', 'pact.broken': 'blocked', 'pact.expired': 'expired',
 };
 const RISK_RANK = { critical: 4, high: 3, medium: 2, low: 1 };
-const state = { config: null, pacts: [], tab: 'pending', decision: null, redeeming: null };
+const state = { config: null, pacts: [], tab: 'pending', decision: null, redeeming: null, auth: 'unknown' };
 
 // ---------- identity and API ----------
 const nameInput = $('#reviewer-name');
@@ -127,7 +127,11 @@ function renderOverview(groups) {
   reviewNow.hidden = groups.pending.length === 0;
   reviewNow.textContent = groups.pending.length === 1 ? 'Review 1 action now' : `Review ${groups.pending.length} actions now`;
 
-  if (groups.pending.length) {
+  if (state.auth === 'needs-key') {
+    reviewNow.hidden = true;
+    $('#attention-title').textContent = 'Sign in to open the command center';
+    $('#attention-detail').textContent = 'Enter your reviewer key in the left panel. Until then Séance cannot show what the agents are asking for.';
+  } else if (groups.pending.length) {
     const mostUrgent = groups.pending[0];
     $('#attention-title').textContent = `${groups.pending.length} ${groups.pending.length === 1 ? 'action needs' : 'actions need'} your judgment`;
     $('#attention-detail').textContent = `${mostUrgent.requestedBy} wants to ${humanTool(mostUrgent.tool)} on ${mostUrgent.target}. Séance has paused the action until you decide.`;
@@ -213,7 +217,20 @@ function pactCard(pact) {
   );
 }
 
+function signInCard() {
+  const secure = state.config && !state.config.demoMode;
+  return h('div', { class: 'empty' },
+    h('span', { class: 'empty-icon', text: '⚿' }),
+    h('h3', { text: 'Sign in to open the command center' }),
+    h('p', { text: secure
+      ? 'This gate uses named keys. Paste your reviewer key in the left panel. It is the value after your name in SEANCE_REVIEWER_KEYS in the .env file.'
+      : 'Enter a reviewer key in the left panel to see the review queue.' }),
+    h('button', { type: 'button', onclick: () => keyInput.focus() }, 'Enter reviewer key'),
+  );
+}
+
 function emptyState(kind) {
+  if (state.auth === 'needs-key') return signInCard();
   const copy = {
     pending: ['You are all caught up', 'No agent action needs your decision. New sensitive requests will appear here immediately.'],
     sealed: ['No protected actions yet', 'Actions approved by policy or a human will appear here with their execution status.'],
@@ -222,7 +239,11 @@ function emptyState(kind) {
   return h('div', { class: 'empty' },
     h('span', { class: 'empty-icon', text: kind === 'pending' ? '✓' : '○' }),
     h('h3', { text: copy[0] }), h('p', { text: copy[1] }),
-    state.config?.demoMode && kind === 'pending' ? h('button', { type: 'button', onclick: summon }, 'Load demo scenario') : null,
+    kind === 'pending'
+      ? h('div', { class: 'empty-actions' },
+        h('button', { type: 'button', onclick: () => activateTab($('#tab-run')) }, 'Test with AI agents'),
+        state.config?.demoMode ? h('button', { type: 'button', class: 'ghost', onclick: summon }, 'Load demo scenario') : null)
+      : null,
   );
 }
 
@@ -272,19 +293,49 @@ async function verifyLedger(showDetail = false) {
 // ---------- data ----------
 let refreshTimer = null;
 function scheduleRefresh() { clearTimeout(refreshTimer); refreshTimer = setTimeout(refresh, 150); }
+// In secure mode the reviewer's name comes from their key. Show it and stop it being edited.
+let boundFor = null;
+async function bindIdentity() {
+  const key = keyInput.value.trim();
+  if (boundFor === key) return;
+  boundFor = key;
+  try {
+    const who = await api('/api/whoami');
+    const bound = who.role === 'reviewer' && who.name;
+    if (bound) {
+      nameInput.value = who.name;
+      sessionStorage.setItem('seance.reviewer', who.name);
+    }
+    nameInput.readOnly = Boolean(bound);
+    nameInput.title = bound ? 'Your name comes from your reviewer key' : '';
+  } catch {
+    boundFor = null;
+  }
+}
+
 async function refresh() {
   try {
     const data = await api('/api/pacts');
     state.pacts = data.pacts;
+    state.auth = 'ok';
     $('#identity-status').textContent = '';
+    bindIdentity();
     renderLists();
     verifyLedger();
     refreshRuns();
     if (state.tab === 'ledger') renderLedger();
   } catch (error) {
     state.pacts = [];
+    state.auth = error.status === 401 ? 'needs-key' : 'error';
+    if (state.auth === 'needs-key' && state.config && !state.config.demoMode && keyInput.value) {
+      // A key left over from another session (for example the demo key) is useless here; clear it.
+      keyInput.value = '';
+      sessionStorage.removeItem('seance.key');
+      boundFor = null;
+      nameInput.readOnly = false;
+    }
     renderLists();
-    $('#identity-status').textContent = error.status === 401 ? 'Enter a valid reviewer key to open the command center.' : `Cannot reach Séance: ${error.message}`;
+    $('#identity-status').textContent = error.status === 401 ? 'That key was not recognised. Enter a valid reviewer key.' : `Cannot reach Séance: ${error.message}`;
     verifyLedger();
     state.orchestrator = null;
     state.runs = [];
@@ -586,6 +637,10 @@ $('#verify').addEventListener('click', () => verifyLedger(true));
 $('#ledger-badge').addEventListener('click', () => { activateTab($('#tab-ledger')); verifyLedger(true); });
 $('#summon').addEventListener('click', summon);
 $('#review-now').addEventListener('click', () => activateTab($('#tab-pending')));
+$('#ai-test').addEventListener('click', () => {
+  if (state.auth === 'needs-key') { keyInput.focus(); return; }
+  activateTab($('#tab-run'));
+});
 setInterval(() => { for (const el of document.querySelectorAll('[data-expires]')) el.textContent = remaining(el.dataset.expires); }, 1000);
 
 async function boot() {

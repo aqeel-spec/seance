@@ -5,6 +5,11 @@
       "args": ["--env-file=.env", "src/mcp.js"],
       "disabled": false,
       "autoApprove": ["seance_pact_status", "seance_verify_ledger"]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest", "--caps=devtools"],
+      "disabled": false
     }
   }
 }

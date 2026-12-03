@@ -58,6 +58,16 @@ await seance.guard(
 );
 ```
 
+## Test it with AI agents
+
+Press **Test with AI agents** on the home page (or open **Live agent run**). For a demo or a video, use recording mode, which signs in by itself and keeps secrets off screen:
+
+```
+npm run start:demo        # http://127.0.0.1:6661, no keys to type
+```
+
+Kiro can drive and record this with the Playwright MCP server. See [docs/RECORDING.md](docs/RECORDING.md).
+
 ## Live agent run
 
 Open **Live agent run**, press **Start live run**, and approve twice in the review queue. Planner, release, QA and audit agents (each with its own key) plan a release, ask for a pact, and then try to misuse it. Séance refuses the wrong agent, the drifted arguments and the replay. The protected adapter writes exactly one local release plan with a SHA-256 checksum; nothing is deployed.
@@ -105,7 +115,7 @@ npm run test:browser    # real Edge/Chrome: tabs, focus, approval, SSE, ledger a
 
 ## Docs
 
-[Gateway](docs/GATEWAY.md) · [Comparison](docs/COMPARISON.md) · [Self-audit](docs/SELF_AUDIT.md) · [API](docs/API.md) · [Live agent runs](docs/ORCHESTRATION.md) · [MCP](docs/MCP.md) · [Policy](docs/POLICY.md) · [Deploy](docs/DEPLOY.md) · [Code review and fixes](docs/REVIEW.md)
+[Recording the demo](docs/RECORDING.md) · [Gateway](docs/GATEWAY.md) · [Comparison](docs/COMPARISON.md) · [Self-audit](docs/SELF_AUDIT.md) · [API](docs/API.md) · [Live agent runs](docs/ORCHESTRATION.md) · [MCP](docs/MCP.md) · [Policy](docs/POLICY.md) · [Deploy](docs/DEPLOY.md) · [Code review and fixes](docs/REVIEW.md)
 
 ## Repository map
 

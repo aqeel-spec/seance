@@ -108,6 +108,7 @@ server.stdout.on('data', (chunk) => (serverOutput += chunk));
 server.stderr.on('data', (chunk) => (serverOutput += chunk));
 let browser;
 let cdp;
+let secureServer;
 
 try {
   await waitFor(async () => (await fetch(`http://127.0.0.1:${serverPort}/api/health`)).ok, 'Séance server did not become healthy');
@@ -180,6 +181,31 @@ try {
   console.log('✓ protected adapter wrote one artifact; replay refused; ledger verified');
   const artifacts = fs.readdirSync(path.join(tempDir, 'artifacts'));
   if (artifacts.length !== 1) throw new Error(`Expected exactly one artifact, found ${artifacts.length}`);
+  // Secure mode with a stale demo key left in the browser: the page must ask for a key, not claim "all caught up".
+  const securePort = await freePort();
+  secureServer = spawn(process.execPath, ['src/server.js'], {
+    cwd: root,
+    env: {
+      ...serverEnv,
+      PORT: String(securePort),
+      SEANCE_DATA_FILE: path.join(tempDir, 'secure.json'),
+      SEANCE_AGENT_KEYS: 'release-agent:agent-key-000000000001,audit-agent:agent-key-000000000002',
+      SEANCE_REVIEWER_KEYS: 'reviewer-zed:reviewer-key-0000000001',
+    },
+    stdio: 'ignore',
+  });
+  await waitFor(async () => (await fetch(`http://127.0.0.1:${securePort}/api/health`)).ok, 'Secure server did not become healthy');
+  await cdp.call('Page.addScriptToEvaluateOnNewDocument', { source: "sessionStorage.setItem('seance.key','demo-reviewer-key');sessionStorage.setItem('seance.reviewer','Morticia')" });
+  await cdp.call('Page.navigate', { url: `http://127.0.0.1:${securePort}/` });
+  await waitFor(() => cdp.evaluate("!!document.querySelector('#list-pending .empty h3') && document.querySelector('#list-pending .empty h3').textContent.startsWith('Sign in')"), 'Secure mode did not ask for a key');
+  if (await cdp.evaluate("document.querySelector('#list-pending').textContent.includes('all caught up')")) throw new Error('Signed-out page claimed "all caught up"');
+  if ((await cdp.evaluate("document.querySelector('#reviewer-key').value")) !== '') throw new Error('The stale demo key was not cleared');
+  console.log('✓ secure mode asks for a key and clears a stale demo key');
+  await cdp.evaluate("(() => { const k = document.querySelector('#reviewer-key'); k.value = 'reviewer-key-0000000001'; k.dispatchEvent(new Event('change')); })()");
+  await waitFor(() => cdp.evaluate("document.querySelector('#reviewer-name').value === 'reviewer-zed' && document.querySelector('#reviewer-name').readOnly && document.querySelector('#list-pending .empty h3').textContent.includes('caught up')"), 'Valid key did not sign in and bind the name');
+  await cdp.evaluate("document.querySelector('#ai-test').click()");
+  await waitFor(() => cdp.evaluate("document.activeElement.id === 'panel-run'"), 'Test with AI agents did not open the run tab');
+  console.log('✓ a valid key signs in, binds the reviewer name, and the AI test button opens the run tab');
   console.log('Live browser smoke test passed.');
 } catch (error) {
   console.error(error.message);
@@ -196,6 +222,7 @@ try {
     else browser.kill('SIGKILL');
   }
   if (server.exitCode === null) server.kill();
+  if (secureServer && secureServer.exitCode === null) secureServer.kill();
   await sleep(300);
   for (let attempt = 0; attempt < 20; attempt++) {
     try {

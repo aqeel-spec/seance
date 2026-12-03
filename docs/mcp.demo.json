@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "seance": {
+      "command": "node",
+      "args": ["src/mcp.js"],
+      "env": {
+        "SEANCE_URL": "http://127.0.0.1:6661",
+        "SEANCE_AGENT_KEY": "demo-agent-key",
+        "SEANCE_AGENT_NAME": "kiro-agent"
+      },
+      "disabled": false,
+      "autoApprove": ["seance_pact_status", "seance_verify_ledger"]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest", "--caps=devtools"],
+      "disabled": false
+    }
+  }
+}
