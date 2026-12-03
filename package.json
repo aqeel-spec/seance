@@ -18,6 +18,7 @@
     "lint": "node scripts/check.js",
     "test": "node --test test/*.test.js",
     "test:browser": "node scripts/browser-smoke.js",
+    "demo:live": "node --env-file=.env scripts/live-walkthrough.js",
     "verify-ledger": "node scripts/verify-ledger.js",
     "example:deploy": "node examples/guarded-deploy.js"
   }

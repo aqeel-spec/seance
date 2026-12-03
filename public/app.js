@@ -177,7 +177,7 @@ function pactCard(pact) {
     actions.push(h('button', { type: 'button', class: 'secondary-button', onclick: () => openRedeem(pact) }, 'Test exact-action lock'));
   }
 
-  return h('article', { class: `pact risk-${pact.risk}`, 'aria-label': `${pact.tool} on ${pact.target}` },
+  return h('article', { class: `pact risk-${pact.risk}`, 'aria-label': `${pact.tool} on ${pact.target}`, dataset: { pactId: pact.id } },
     h('div', { class: 'pact-top' },
       h('span', { class: 'omen', title: omen.hint, text: omen.label }),
       h('span', { class: `status ${pact.status}`, text: STATUS_LABEL[pact.status] }),
