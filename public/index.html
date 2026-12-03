@@ -3,95 +3,217 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Séance · No agent acts without a signed pact</title>
-  <meta name="description" content="Human approvals for AI agent actions, bound to the exact arguments, with a tamper-evident ledger.">
+  <title>Séance · Human control for AI agents</title>
+  <meta name="description" content="See, understand and approve the exact actions AI agents want to take.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <div class="fog" aria-hidden="true"></div>
+  <div class="ambient-grid" aria-hidden="true"></div>
 
-  <header class="masthead">
-    <div class="brand">
-      <svg class="candle" viewBox="0 0 32 48" aria-hidden="true">
-        <path class="flame" d="M16 2c4 6 6 9 6 13a6 6 0 0 1-12 0c0-4 2-7 6-13z"/>
-        <rect x="10" y="22" width="12" height="24" rx="2" class="wax"/>
-      </svg>
-      <div>
-        <h1>Séance</h1>
-        <p class="tagline">No AI agent acts without a signed pact.</p>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32"><path d="M16 3c4 6 6 9 6 13a6 6 0 0 1-12 0c0-4 2-7 6-13z"/><rect x="11" y="20" width="10" height="10" rx="2"/></svg>
+        </span>
+        <div>
+          <h1>Séance</h1>
+          <p>Agent control center</p>
+        </div>
       </div>
-    </div>
-    <button id="ledger-badge" class="ledger-badge" type="button" title="Verify the ledger hash chain">
-      <span class="dot"></span><span id="ledger-badge-text">Consulting the ledger…</span>
-    </button>
-  </header>
 
-  <section id="demo-banner" class="banner" hidden>
-    <strong>Demo mode.</strong>
-    <span>Keys are shared and published so you can try every step. Any name you type can sign. Do not gate real actions with demo keys.</span>
-  </section>
+      <div class="sidebar-label">Command center</div>
+      <nav class="tabs" role="tablist" aria-label="Séance workspaces">
+        <button role="tab" data-tab="pending" aria-selected="true">
+          <span class="nav-icon" aria-hidden="true">⌁</span>
+          <span class="nav-copy"><b>Review queue</b><small>Needs your attention</small></span>
+          <span class="count" id="count-pending">0</span>
+        </button>
+        <button role="tab" data-tab="sealed" aria-selected="false">
+          <span class="nav-icon" aria-hidden="true">✓</span>
+          <span class="nav-copy"><b>Protected actions</b><small>Approved or executed</small></span>
+          <span class="count" id="count-sealed">0</span>
+        </button>
+        <button role="tab" data-tab="closed" aria-selected="false">
+          <span class="nav-icon" aria-hidden="true">×</span>
+          <span class="nav-copy"><b>Stopped actions</b><small>Rejected or changed</small></span>
+          <span class="count" id="count-closed">0</span>
+        </button>
+        <button role="tab" data-tab="ledger" aria-selected="false">
+          <span class="nav-icon" aria-hidden="true">⌘</span>
+          <span class="nav-copy"><b>Audit ledger</b><small>Every decision, verified</small></span>
+        </button>
+        <button role="tab" data-tab="how" aria-selected="false">
+          <span class="nav-icon" aria-hidden="true">?</span>
+          <span class="nav-copy"><b>How it works</b><small>The protection model</small></span>
+        </button>
+      </nav>
 
-  <section class="identity" aria-label="Reviewer identity">
-    <label>Signing as
-      <input id="reviewer-name" autocomplete="off" maxlength="64" placeholder="your name, e.g. Morticia">
-    </label>
-    <label>Reviewer key
-      <input id="reviewer-key" type="password" autocomplete="off" placeholder="x-seance-reviewer-key">
-    </label>
-    <span id="identity-status" class="muted" role="status"></span>
-    <button id="summon" class="ghost" type="button" hidden>Summon demo spirits</button>
-  </section>
+      <section class="operator-card" aria-label="Reviewer identity">
+        <div class="operator-heading">
+          <span class="operator-avatar" aria-hidden="true">H</span>
+          <div><b>Human operator</b><small>You are the final boundary</small></div>
+        </div>
+        <label>Signing as
+          <input id="reviewer-name" autocomplete="off" maxlength="64" placeholder="Your name">
+        </label>
+        <label>Reviewer key
+          <input id="reviewer-key" type="password" autocomplete="off" placeholder="Reviewer key">
+        </label>
+        <span id="identity-status" class="identity-status" role="status"></span>
+      </section>
+    </aside>
 
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="pending" aria-selected="true">Awaiting the circle <span class="count" id="count-pending">0</span></button>
-    <button role="tab" data-tab="sealed" aria-selected="false">Sealed pacts <span class="count" id="count-sealed">0</span></button>
-    <button role="tab" data-tab="closed" aria-selected="false">Banished &amp; broken <span class="count" id="count-closed">0</span></button>
-    <button role="tab" data-tab="ledger" aria-selected="false">Book of the Dead</button>
-    <button role="tab" data-tab="how" aria-selected="false">How it works</button>
-  </nav>
+    <div class="workspace">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Human oversight · Live</p>
+          <h2>AI Action Command Center</h2>
+        </div>
+        <div class="topbar-actions">
+          <button id="summon" class="secondary-button" type="button" hidden>Load demo scenario</button>
+          <button id="ledger-badge" class="ledger-badge" type="button" title="Verify the ledger hash chain">
+            <span class="dot"></span><span id="ledger-badge-text">Checking audit trail…</span>
+          </button>
+        </div>
+      </header>
 
-  <main>
-    <section class="panel" id="panel-pending" role="tabpanel">
-      <p class="panel-intro">Agents asked to act. Each card shows the exact action. Your signature covers only that action's hash.</p>
-      <div class="grid" id="list-pending"></div>
-    </section>
+      <section id="demo-banner" class="banner" hidden>
+        <span class="banner-icon" aria-hidden="true">i</span>
+        <div><strong>Interactive demo</strong><span>Shared keys are active so you can safely try every decision. Never use demo mode for real operations.</span></div>
+      </section>
 
-    <section class="panel" id="panel-sealed" role="tabpanel" hidden>
-      <p class="panel-intro">Approved pacts wait for the agent to redeem them with identical arguments. Redeemed pacts can never be used again.</p>
-      <div class="grid" id="list-sealed"></div>
-    </section>
+      <main>
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <p class="eyebrow">Clarity before consequence</p>
+            <h2 id="hero-title">Your agents can move fast.<br><span>They can never move past you.</span></h2>
+            <p id="attention-detail">Every sensitive action stops here until a human understands it and signs the exact request.</p>
+            <div class="hero-actions">
+              <button id="review-now" type="button" hidden>Review actions now</button>
+              <div class="hero-state">
+                <span class="live-signal" aria-hidden="true"></span>
+                <b id="attention-title">Loading your review queue…</b>
+              </div>
+            </div>
+          </div>
+          <div class="trust-orbit" aria-label="Human control model">
+            <div class="orbit-ring ring-one"></div>
+            <div class="orbit-ring ring-two"></div>
+            <div class="orbit-core"><span>YOU</span><small>final control</small></div>
+            <span class="orbit-node node-agent">AI</span>
+            <span class="orbit-node node-policy">POLICY</span>
+            <span class="orbit-node node-proof">PROOF</span>
+          </div>
+        </section>
 
-    <section class="panel" id="panel-closed" role="tabpanel" hidden>
-      <p class="panel-intro">Rejected, expired and broken pacts. A pact breaks when an agent tries to run something other than what was approved.</p>
-      <div class="grid" id="list-closed"></div>
-    </section>
+        <section class="metrics" aria-label="Current protection status">
+          <article class="metric attention-metric">
+            <span class="metric-icon" aria-hidden="true">!</span>
+            <div><small>Needs your decision</small><strong id="metric-pending">0</strong><p id="metric-pending-note">No actions waiting</p></div>
+          </article>
+          <article class="metric">
+            <span class="metric-icon critical-icon" aria-hidden="true">◆</span>
+            <div><small>Critical requests</small><strong id="metric-critical">0</strong><p>Two humans required</p></div>
+          </article>
+          <article class="metric">
+            <span class="metric-icon agent-icon" aria-hidden="true">AI</span>
+            <div><small>Agents observed</small><strong id="metric-agents">0</strong><p>Every identity visible</p></div>
+          </article>
+          <article class="metric">
+            <span class="metric-icon protected-icon" aria-hidden="true">✓</span>
+            <div><small>Protected decisions</small><strong id="metric-protected">0</strong><p>Bound to exact actions</p></div>
+          </article>
+        </section>
 
-    <section class="panel" id="panel-ledger" role="tabpanel" hidden>
-      <div class="ledger-head">
-        <p class="panel-intro">Every decision is written to an append-only ledger. Each entry includes the hash of the one before it, so changing history breaks the chain.</p>
-        <button id="verify" type="button">Verify the chain</button>
-      </div>
-      <div id="verify-result" class="verify" role="status"></div>
-      <div class="table-wrap">
-        <table class="ledger">
-          <thead><tr><th>#</th><th>When</th><th>Event</th><th>Actor</th><th>Pact</th><th>Hash</th></tr></thead>
-          <tbody id="ledger-rows"></tbody>
-        </table>
-      </div>
-    </section>
+        <section class="control-grid">
+          <article class="control-panel flow-panel">
+            <div class="section-heading">
+              <div><p class="eyebrow">Live protection path</p><h3>From agent intent to human trust</h3></div>
+              <span class="live-chip"><span></span>Live</span>
+            </div>
+            <div class="flow-map" aria-label="Action approval flow">
+              <div class="flow-step">
+                <span class="flow-symbol agent-symbol">AI</span>
+                <div><b>Agent requests</b><small><span id="flow-agent-count">0</span> visible agents</small></div>
+              </div>
+              <span class="flow-line" aria-hidden="true"><i></i></span>
+              <div class="flow-step">
+                <span class="flow-symbol policy-symbol">◇</span>
+                <div><b>Policy classifies</b><small><span id="flow-policy-count">0</span> auto-protected</small></div>
+              </div>
+              <span class="flow-line" aria-hidden="true"><i></i></span>
+              <div class="flow-step active-step">
+                <span class="flow-symbol human-symbol">H</span>
+                <div><b>Human decides</b><small><span id="flow-review-count">0</span> waiting now</small></div>
+              </div>
+              <span class="flow-line" aria-hidden="true"><i></i></span>
+              <div class="flow-step">
+                <span class="flow-symbol execute-symbol">✓</span>
+                <div><b>Exact action runs</b><small><span id="flow-executed-count">0</span> redeemed safely</small></div>
+              </div>
+            </div>
+          </article>
 
-    <section class="panel how" id="panel-how" role="tabpanel" hidden>
-      <ol class="ritual">
-        <li><h3>The agent asks</h3><p>Before a risky action, the agent calls <code>seance_request_pact</code> (MCP) or <code>POST /api/pacts</code> with the tool, target, environment, exact arguments and a reason.</p></li>
-        <li><h3>Policy reads the omens</h3><p>Rules in <code>config/policy.json</code> rate the risk. Low and medium are sealed by policy and logged. High needs one named human. Critical needs two different humans.</p></li>
-        <li><h3>Humans sign the hash</h3><p>Reviewers see the full action and sign its SHA-256 hash. The requesting agent can never sign its own pact.</p></li>
-        <li><h3>The agent redeems, once</h3><p>Right before running, the executor redeems the pact with the same action. A different value anywhere breaks the pact. A second redemption is refused.</p></li>
-        <li><h3>The ledger remembers</h3><p>Every step is appended to a hash-chained ledger that stores hashes, not raw arguments, so secrets stay out of the audit trail.</p></li>
-      </ol>
-      <h3>Connect Kiro (or any MCP host)</h3>
-      <pre class="code">{
+          <article class="control-panel activity-panel">
+            <div class="section-heading">
+              <div><p class="eyebrow">Recent signals</p><h3>What just happened</h3></div>
+            </div>
+            <div id="activity-list" class="activity-list"></div>
+          </article>
+        </section>
+
+        <section class="panel" id="panel-pending" role="tabpanel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">Human review queue</p><h2>Understand first. Decide with confidence.</h2></div>
+            <p>Each approval is locked to one exact tool, target, environment and set of arguments.</p>
+          </div>
+          <div class="grid" id="list-pending"></div>
+        </section>
+
+        <section class="panel" id="panel-sealed" role="tabpanel" hidden>
+          <div class="panel-heading">
+            <div><p class="eyebrow">Protected actions</p><h2>Approved intent, controlled execution.</h2></div>
+            <p>Approved actions can run once with identical arguments. Redeemed pacts can never be reused.</p>
+          </div>
+          <div class="grid" id="list-sealed"></div>
+        </section>
+
+        <section class="panel" id="panel-closed" role="tabpanel" hidden>
+          <div class="panel-heading">
+            <div><p class="eyebrow">Stopped actions</p><h2>The boundary held.</h2></div>
+            <p>These requests were rejected, expired, or changed after approval. None received silent permission.</p>
+          </div>
+          <div class="grid" id="list-closed"></div>
+        </section>
+
+        <section class="panel" id="panel-ledger" role="tabpanel" hidden>
+          <div class="panel-heading ledger-head">
+            <div><p class="eyebrow">Tamper-evident proof</p><h2>Every decision leaves evidence.</h2><p>Each event commits to the one before it. Changing history breaks the chain.</p></div>
+            <button id="verify" type="button">Verify audit chain</button>
+          </div>
+          <div id="verify-result" class="verify" role="status"></div>
+          <div class="table-wrap">
+            <table class="ledger">
+              <thead><tr><th>#</th><th>When</th><th>Event</th><th>Actor</th><th>Pact</th><th>Hash</th></tr></thead>
+              <tbody id="ledger-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel how" id="panel-how" role="tabpanel" hidden>
+          <div class="panel-heading"><div><p class="eyebrow">Protection model</p><h2>Five steps between intent and impact.</h2></div></div>
+          <ol class="ritual">
+            <li><span>01</span><div><h3>The agent asks</h3><p>The agent declares the exact tool, target, environment, arguments and reason before it acts.</p></div></li>
+            <li><span>02</span><div><h3>Policy measures risk</h3><p>Deterministic rules classify the request. Unknown tools fail safe and wait for a human.</p></div></li>
+            <li><span>03</span><div><h3>A human understands</h3><p>You see the consequence, the risk reason and the exact payload before making a decision.</p></div></li>
+            <li><span>04</span><div><h3>The signature binds</h3><p>Your approval covers one SHA-256 action hash. Any changed value makes the pact invalid.</p></div></li>
+            <li><span>05</span><div><h3>The ledger remembers</h3><p>Every request, signature and outcome enters a hash-chained audit history without exposing raw arguments.</p></div></li>
+          </ol>
+          <div class="integration-grid">
+            <div><h3>Connect Kiro or any MCP host</h3><pre class="code">{
   "mcpServers": {
     "seance": {
       "command": "node",
@@ -103,51 +225,55 @@
       }
     }
   }
-}</pre>
-      <h3>Guard your own scripts</h3>
-      <pre class="code">import { SeanceClient } from './src/client.js';
-const seance = new SeanceClient({ agentKey, agentName: 'release-script' });
+}</pre></div>
+            <div><h3>Guard your own scripts</h3><pre class="code">const seance = new SeanceClient({ agentKey });
 await seance.guard(
-  { tool: 'deploy_service', target: 'checkout-web', environment: 'production',
-    args: { version: '2026.12.03', replicas: 3 }, justification: 'Ship the fix' },
-  async (args) =&gt; deploy(args)   // runs only after approval + redemption
-);</pre>
-    </section>
-  </main>
+  { tool: 'deploy_service',
+    target: 'checkout-web',
+    environment: 'production',
+    args: { version: '2026.12.03' },
+    justification: 'Ship the fix' },
+  async (args) =&gt; deploy(args)
+);</pre></div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer"><span>Séance · human control for autonomous systems</span><span>Built with Kiro for Kiroween 2026</span></footer>
+    </div>
+  </div>
 
   <dialog id="decision-dialog">
     <form method="dialog" id="decision-form">
-      <h2 id="decision-title">Sign the pact</h2>
-      <p class="muted">You are signing this exact action hash. If the agent changes anything, your signature no longer applies.</p>
+      <div class="dialog-kicker">Human decision</div>
+      <h2 id="decision-title">Approve exact action</h2>
+      <p class="muted">Your signature applies only to this action hash. If the agent changes anything, the approval becomes invalid.</p>
       <code id="decision-hash" class="hash-block"></code>
-      <label>Note <span id="note-required" class="muted"></span>
-        <textarea id="decision-note" rows="3" maxlength="500" placeholder="Why you approve or reject"></textarea>
+      <label>Decision note <span id="note-required" class="muted"></span>
+        <textarea id="decision-note" rows="3" maxlength="500" placeholder="Add context for the audit trail"></textarea>
       </label>
       <p id="decision-error" class="error" role="alert"></p>
       <div class="actions">
-        <button value="cancel" class="ghost" formnovalidate>Cancel</button>
-        <button id="decision-submit" value="confirm">Sign</button>
+        <button value="cancel" class="ghost" formnovalidate>Go back</button>
+        <button id="decision-submit" value="confirm">Approve exact action</button>
       </div>
     </form>
   </dialog>
 
   <dialog id="redeem-dialog">
     <form method="dialog" id="redeem-form">
-      <h2>Test the binding</h2>
-      <p class="muted">This plays the agent's executor. Redeem with the action unchanged and the pact is honoured. Change any value, such as a replica count or recipient total, and the pact breaks.</p>
+      <div class="dialog-kicker">Binding demonstration</div>
+      <h2>Test the exact-action lock</h2>
+      <p class="muted">Keep the action unchanged and the pact is honoured. Change any value and Séance blocks it.</p>
       <label>Action the executor will run
         <textarea id="redeem-json" rows="12" spellcheck="false"></textarea>
       </label>
       <p id="redeem-result" role="status"></p>
       <div class="actions">
         <button value="cancel" class="ghost" formnovalidate>Close</button>
-        <button id="redeem-submit" value="confirm">Redeem as executor</button>
+        <button id="redeem-submit" value="confirm">Attempt exact execution</button>
       </div>
     </form>
   </dialog>
-
-  <footer class="footer">
-    <span>Séance · approvals bound to exact actions · built with Kiro for Kiroween 2026</span>
-  </footer>
 </body>
 </html>

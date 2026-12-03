@@ -116,3 +116,11 @@ Errors are always `{error:{code,message,details?}}`.
 ## Testing strategy
 
 Verified during the build with a throwaway end-to-end script against a running server (25 checks: auth, self-approval, duplicate signer, redemption match with reordered keys, replay, tamper, critical two-signer, validation, ledger integrity, CSP) and an MCP stdio session (initialize, tools/list, each tool, unknown method). A committed automated suite is the first follow-up task.
+
+## Reviewer experience
+
+The reviewer UI uses a modern AI action command-center layout. A persistent control rail separates the review queue, protected actions, stopped actions, audit ledger and explanation. The top overview answers four questions before showing detail: what needs me, what is critical, which agents are active, and how many decisions are protected.
+
+A real-state flow visualizes `agent request → policy classification → human decision → exact execution`. Counts come only from loaded pact state; the UI does not simulate agent activity. The hero summarizes the highest-risk pending pact and links directly to the queue. Review cards then present consequence before implementation detail: requester, requested operation, target/environment, justification, policy reason, approval progress, exact payload and action hash. Primary actions use plain language: **Approve exact action** and **Block action**.
+
+The visual language uses dark operational surfaces, cyan for the human-control action, green for verified state, and the existing four risk colors. The séance terms remain secondary risk labels (Whisper, Murmur, Howl, Banshee), always paired with the plain risk level. All agent text is still built through the `h()` helper and `textContent`; CSP, keyboard focus and reduced-motion behavior remain unchanged.

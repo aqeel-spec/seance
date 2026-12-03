@@ -38,8 +38,10 @@
   - _Requirements: 7.1–7.3_
 
 - [x] 9. Reviewer UI
-  - `public/index.html`, `styles.css`, `app.js`: tabs, pact cards, sign/reject dialog, binding test, ledger view
-  - _Requirements: 8.1–8.6_
+  - `public/index.html`, `styles.css`, `app.js`: modern AI action command center with control rail, live protection path, real-state metrics, recent signals, plain-language review cards, approve/block dialog, binding test and ledger view
+  - The most urgent request is summarized in the hero with a direct path to the review queue; no decorative fake activity
+  - Responsive layout, visible focus and reduced-motion behavior verified
+  - _Requirements: 8.1–8.9_
 
 - [x] 10. Kiro wiring
   - Steering, hooks (syntax check on save, ledger check on stop, pact reminder before shell commands), MCP config template in `docs/mcp.example.json` (copy to `.kiro/settings/mcp.json`)

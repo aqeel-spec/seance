@@ -117,12 +117,15 @@ Behavioural scenarios live in OpenSpec format:
 
 #### Acceptance criteria
 
-1. The UI SHALL group pacts into Awaiting, Sealed, and Banished & broken, with counts.
-2. Each pact card SHALL show tool, target, environment, justification, requester, risk reasons, time remaining, signatures, exact action and hash.
+1. The UI SHALL group pacts into Review queue, Protected actions, and Stopped actions, with counts and plain-language status labels.
+2. Each pact card SHALL show tool, target, environment, justification, requester, risk reasons, time remaining, approval progress, exact action and hash, with “Approve exact action” and “Block action” as the primary decisions.
 3. WHEN pact state changes THEN the UI SHALL refresh within 1 second through a server-sent change stream.
 4. The UI SHALL render all agent-supplied text as text, never as HTML.
-5. WHERE demo mode is on THEN the UI SHALL show a warning banner, prefill demo keys, offer "Summon demo spirits", and offer "Test the binding" on sealed pacts.
-6. The UI SHALL show ledger status in the header and a full ledger view with a verify button.
+5. WHERE demo mode is on THEN the UI SHALL show a warning banner, prefill demo keys, offer “Load demo scenario”, and offer “Test exact-action lock” on approved pacts.
+6. The UI SHALL show audit-ledger status in the header and a full ledger view with a verify button.
+7. The UI SHALL provide a command-center overview with waiting, critical, observed-agent and protected-decision counts derived from real pact state.
+8. The UI SHALL visualize the real protection path (agent request → policy classification → human decision → exact execution) and SHALL NOT display fake activity.
+9. WHEN requests are waiting THEN the hero SHALL explain the most urgent request in plain language and offer a direct “Review actions now” path to the queue.
 
 ### Non-functional requirements
 
