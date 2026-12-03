@@ -258,3 +258,51 @@ test('store starts empty when no file exists and writes atomically', () => {
   assert.ok(fs.existsSync(path.join(dir, 'nested', 'new.json')));
   assert.ok(!fs.existsSync(path.join(dir, 'nested', 'new.json.tmp')));
 });
+
+// ---- regressions for docs/REVIEW.md findings ----
+
+test('a mismatched redeem with an inherited key name breaks the pact instead of crashing (review M1)', () => {
+  const pact = gate.requestPact(structuredClone(DEPLOY), 'kiro-agent');
+  gate.decide(pact.id, { decision: 'approve', reviewer: 'Morticia' });
+  const tampered = action(DEPLOY);
+  tampered.args = { ...tampered.args, constructor: 'x', toString: 1 };
+  assert.throws(() => gate.redeem(pact.id, tampered, 'kiro-agent'), gateError(409, 'pact_broken'));
+  assert.equal(gate.getPact(pact.id).status, 'broken');
+});
+
+test('closed pacts do not count toward capacity (review M4)', () => {
+  const small = new Seance({ store: new Store(file), policy, clock: () => new Date(now), maxPacts: 2 });
+  const read = { tool: 'read_logs', target: 'api', environment: 'staging', args: {}, justification: 'look at logs' };
+  for (let i = 0; i < 2; i++) {
+    const p = small.requestPact(read, 'kiro-agent');
+    small.redeem(p.id, action(read), 'kiro-agent');
+  }
+  assert.doesNotThrow(() => small.requestPact(read, 'kiro-agent'));
+  small.requestPact(read, 'kiro-agent');
+  assert.throws(() => small.requestPact(read, 'kiro-agent'), gateError(507, 'capacity'));
+});
+
+test('names differing only by whitespace or separators are one identity (review L1)', () => {
+  const pact = gate.requestPact(structuredClone(DROP), 'kiro-agent');
+  assert.throws(() => gate.decide(pact.id, { decision: 'approve', reviewer: 'kiro_agent' }), gateError(403, 'self_approval'));
+  gate.decide(pact.id, { decision: 'approve', reviewer: 'Gomez Addams' });
+  assert.throws(() => gate.decide(pact.id, { decision: 'approve', reviewer: 'Gomez   Addams' }), gateError(409, 'duplicate_reviewer'));
+});
+
+test('a reviewer who signed may still reject (review L2)', () => {
+  const pact = gate.requestPact(structuredClone(DROP), 'kiro-agent');
+  gate.decide(pact.id, { decision: 'approve', reviewer: 'Gomez' });
+  const rejected = gate.decide(pact.id, { decision: 'reject', reviewer: 'Gomez', note: 'changed my mind' });
+  assert.equal(rejected.status, 'rejected');
+});
+
+test('unsafe integers and invisible characters are refused (review L3, M7)', () => {
+  const big = { ...structuredClone(DEPLOY), args: { amount: 2 ** 60 } };
+  assert.throws(() => gate.requestPact(big, 'kiro-agent'), gateError(400, 'invalid_input'));
+  const bidi = { ...structuredClone(DEPLOY), target: 'checkout\u202Ebew' };
+  assert.throws(() => gate.requestPact(bidi, 'kiro-agent'), gateError(400, 'invalid_input'));
+  const zw = { ...structuredClone(DEPLOY), args: { version: '1\u200B' } };
+  assert.throws(() => gate.requestPact(zw, 'kiro-agent'), gateError(400, 'invalid_input'));
+  const multiline = { ...structuredClone(DEPLOY), args: { body: 'line1\nline2\ttab' } };
+  assert.doesNotThrow(() => gate.requestPact(multiline, 'kiro-agent'));
+});

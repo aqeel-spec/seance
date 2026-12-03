@@ -45,7 +45,9 @@
   - Steering, hooks (syntax check on save, ledger check on stop, pact reminder before shell commands), MCP config template in `docs/mcp.example.json` (copy to `.kiro/settings/mcp.json`)
   - _Requirements: 7.1_
 
-- [ ] 11. Committed automated tests (`node --test`) covering every acceptance criterion above
+- [x] 11. Committed automated tests (`npm test`, 68 tests) covering the acceptance criteria and review regressions
+- [x] 11a. Code review (`docs/REVIEW.md`) and fixes for C1, H1–H4, M1, M3, M4, M7 and most low findings
+- [ ] 11b. Remaining review items: M5 rate limiter, M6 save rollback, L8 SSE caps, external ledger anchor
 - [ ] 12. Deploy a public demo instance (Render / Fly / Railway) and record the URL in README
 - [ ] 13. Per-environment policies and Slack/Teams approval buttons
 - [ ] 14. SQLite / Postgres store behind the `Store` interface

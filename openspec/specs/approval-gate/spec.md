@@ -7,7 +7,15 @@ Decide how much human sign-off an agent action needs, collect it, and make sure 
 ## Requirements
 
 ### Requirement: Risk classification
-The system SHALL classify every requested action with the rules in `config/policy.json`, applying the highest risk among all matching rules, and `defaultRisk` when none match.
+The system SHALL classify every requested action with the rules in `config/policy.json`, applying the highest risk among all matching rules, and `defaultRisk` (shipped as `high`) when none match. Tool names are normalised to snake_case before matching, and rules may also match the canonical JSON of `args`.
+
+#### Scenario: Unknown tool fails safe
+- **WHEN** an agent requests `frobnicate_widget` in `staging`
+- **THEN** the pact risk is `high` and one reviewer must sign
+
+#### Scenario: Destructive shell command is critical
+- **WHEN** an agent requests `run_shell` with `args: {command: "rm -rf /"}`
+- **THEN** the pact risk is `critical` via rule `destructive-args`
 
 #### Scenario: Production deploy is high risk
 - **WHEN** an agent requests `deploy_service` on `checkout-web` in `production`

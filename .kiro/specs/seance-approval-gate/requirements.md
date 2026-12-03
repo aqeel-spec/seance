@@ -45,8 +45,10 @@ Behavioural scenarios live in OpenSpec format:
 
 1. WHEN a pact is requested THEN the system SHALL evaluate every rule in `config/policy.json` against tool, target and environment.
 2. WHEN several rules match THEN the system SHALL apply the highest risk among them.
-3. WHEN no rule matches THEN the system SHALL apply `defaultRisk`.
+3. WHEN no rule matches THEN the system SHALL apply `defaultRisk` (shipped as `high`, so unknown tools need a human).
 4. WHEN the risk needs zero approvals (default: low and medium) THEN the system SHALL seal the pact immediately with actor `policy` and log it.
+4a. The system SHALL normalise tool names (camelCase and separators to snake_case) before matching, and SHALL let rules match the canonical JSON of `args`, so `run_shell {"command":"rm -rf /"}` is critical.
+4b. IF a policy rule has an unknown match key or a duplicate id THEN the system SHALL refuse to start.
 5. WHEN the risk is high THEN the system SHALL require one named reviewer; WHEN critical THEN two distinct named reviewers (defaults).
 6. IF the policy file is invalid THEN the system SHALL refuse to start and print which rule is wrong.
 

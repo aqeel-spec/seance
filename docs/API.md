@@ -2,12 +2,13 @@
 
 The Séance server (`src/server.js`) is the only writer of pact state. Agents, the MCP bridge (`src/mcp.js`), the SDK (`src/client.js`) and the web UI all go through this API.
 
-- Base URL: `http://localhost:6660` (set with `PORT`).
+- Base URL: `http://localhost:6660` (set with `PORT`). In demo mode the server binds to `127.0.0.1` unless `HOST` is set; with configured keys it binds to `0.0.0.0` (see [DEPLOY.md](DEPLOY.md)).
 - All request and response bodies are JSON. Requests with a body must send `Content-Type: application/json`.
-- Maximum request body: 64 KiB. Maximum canonical `args` size: 32 KiB.
+- A request body must be a JSON object. `null`, an array or a bare value returns `400 invalid_input` with `details.field` set to `body`. An empty body is read as `{}`.
+- Maximum request body: 64 KiB. A larger body returns `413 too_large`; the server keeps reading the rest of the upload so the client receives the response. Maximum canonical `args` size: 32 KiB.
 - Every JSON response carries `Cache-Control: no-store` and the security headers (strict CSP, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`).
 
-The curl examples use the demo keys `demo-agent-key` and `demo-reviewer-key`, which only work while the server runs in demo mode (see [DEPLOY.md](DEPLOY.md)). They are written for a POSIX shell; in Windows `cmd`, replace the single quotes around JSON with double quotes and escape the inner ones.
+The curl examples use the demo keys `demo-agent-key` and `demo-reviewer-key`, which only work while the server runs in demo mode, that is, with no keys configured (see [DEPLOY.md](DEPLOY.md)). They are written for a POSIX shell; in Windows `cmd`, replace the single quotes around JSON with double quotes and escape the inner ones.
 
 ## Authentication and identity
 
@@ -24,9 +25,11 @@ How the name of the caller is decided depends on the mode:
 | Mode | Agent name | Reviewer name |
 | --- | --- | --- |
 | Configured keys (`SEANCE_AGENT_KEYS` and `SEANCE_REVIEWER_KEYS` set) | The name bound to the key. `x-seance-agent` is ignored. | The name bound to the key. `reviewer` in the body is ignored. |
-| Demo mode | `x-seance-agent` header, default `agent` | `reviewer` field in the decision body |
+| Demo mode (no keys configured) | `x-seance-agent` header, default `agent` | `reviewer` field in the decision body |
 
-Names must be 1 to 64 characters from letters, digits, space, `_ . @ -`. Name comparisons for self-approval, duplicate signers and redemption are case-insensitive and ignore surrounding whitespace.
+Names must be 1 to 64 characters from letters, digits, space, `_ . @ -`. Surrounding whitespace is trimmed and inner runs of whitespace become one space before the name is stored.
+
+Name comparisons (self-approval, duplicate signers, redemption by the requesting agent, and the agent filter on `GET /api/pacts`) normalise both names first: they are lowercased, and every run of spaces, `_`, `.` and `-` is treated as one separator. So `Gomez  Addams`, `gomez-addams` and `Gomez_Addams` are the same person, and `kiro_agent` equals `kiro-agent`. `@` is not a separator.
 
 "Any key" in the tables below means either a valid agent key or a valid reviewer key.
 
@@ -51,16 +54,16 @@ Every expected failure returns the same shape:
 | Code | HTTP | Meaning |
 | --- | --- | --- |
 | `unauthorized` | 401 | Missing or unrecognised key for the role the route needs |
-| `invalid_input` | 400 | A field failed validation; `details.field` names it |
+| `invalid_input` | 400 | A field failed validation, or the body is not a JSON object; `details.field` names it |
 | `invalid_json` | 400 | The body is not valid JSON |
 | `unsupported_media_type` | 415 | `Content-Type` does not contain `application/json` |
 | `too_large` | 413 | Body larger than 64 KiB |
 | `rate_limited` | 429 | More POST requests from this IP in the current minute than `SEANCE_WRITE_LIMIT` (default 60) |
-| `not_found` | 404 | Unknown route, unknown pact id, or `/api/demo/summon` with demo mode off |
-| `capacity` | 507 | The gate already holds `SEANCE_MAX_PACTS` pacts (default 1000) |
+| `not_found` | 404 | Unknown route, unknown pact id, or `/api/demo/summon` when keys are configured |
+| `capacity` | 507 | The gate already holds `SEANCE_MAX_PACTS` open (`pending` or `approved`) pacts (default 1000). Closed pacts do not count. |
 | `not_pending` | 409 | A decision was sent for a pact that is not `pending` |
-| `self_approval` | 403 | The reviewer name equals the requesting agent's name |
-| `duplicate_reviewer` | 409 | This reviewer already signed this pact |
+| `self_approval` | 403 | The reviewer name equals the requesting agent's name (after normalisation) |
+| `duplicate_reviewer` | 409 | This reviewer already signed this pact and tried to approve again |
 | `wrong_agent` | 403 | A different agent tried to redeem the pact |
 | `already_redeemed` | 409 | The pact was already redeemed once |
 | `pact_pending` | 409 | Redeem attempted before the pact was approved |
@@ -95,10 +98,11 @@ Rules that drive the transitions:
 - A `pending` pact expires `pendingTtlMinutes` after creation. Once approved, `expiresAt` is reset to approval time plus `redeemTtlMinutes`.
 - Expiry is applied by a sweep every 15 seconds and before every read, decision and redeem.
 - One rejection closes the pact. Approvals accumulate until `approvals.length >= approvalsRequired`.
+- Each reviewer can sign a pact once. A reviewer who already signed may still reject it while it is `pending`.
 
 ### Action hash
 
-`actionHash` is the SHA-256 (hex) of the canonical JSON of `{tool, target, environment, args}`. Canonical JSON sorts object keys and drops `undefined` values, so key order in `args` does not matter, but every value does. `justification` is not part of the hash. Non-finite numbers are rejected.
+`actionHash` is the SHA-256 (hex) of the canonical JSON of `{tool, target, environment, args}`. Canonical JSON sorts object keys and drops `undefined` values, so key order in `args` does not matter, but every value does. `justification` is not part of the hash. Non-finite numbers are rejected. Integers outside the safe range (`Number.isSafeInteger`, about ±9.007e15) are rejected too, because `JSON.parse` has already rounded them; send such values as strings.
 
 ## The pact object
 
@@ -184,8 +188,8 @@ Response `200`:
   "demoMode": true,
   "identityBoundKeys": false,
   "policy": {
-    "version": 1,
-    "defaultRisk": "medium",
+    "version": 2,
+    "defaultRisk": "high",
     "approvalsRequired": { "low": 0, "medium": 0, "high": 1, "critical": 2 },
     "pendingTtlMinutes": 60,
     "redeemTtlMinutes": 15,
@@ -195,8 +199,8 @@ Response `200`:
 }
 ```
 
-- `identityBoundKeys` is `true` when both `SEANCE_AGENT_KEYS` and `SEANCE_REVIEWER_KEYS` are set.
-- `demoKeys` is present only when `demoMode` is `true`. With `SEANCE_DEMO=1` and configured keys, it contains the first configured agent key and the first configured reviewer key.
+- `demoMode` is `true` when no keys are configured. `identityBoundKeys` is `true` when both `SEANCE_AGENT_KEYS` and `SEANCE_REVIEWER_KEYS` are set. The two are always opposite, because the server refuses to start with only one of the variables set.
+- `demoKeys` is present only in demo mode and always holds the published demo keys. Configured keys are never returned.
 - `policy.rules` lists only `id`, `risk` and `reason`, not the match patterns.
 
 Errors: none.
@@ -255,6 +259,11 @@ curl -N http://localhost:6660/api/stream
 
 Lists pacts, newest first, plus a count per status. Expired pacts are swept before listing.
 
+What you see depends on the key:
+
+- Reviewer key: all pacts. If both headers are valid, the reviewer key wins.
+- Agent key: only pacts whose `requestedBy` equals the caller's agent name (after normalisation). With configured keys that is the name bound to the key. In demo mode it is the `x-seance-agent` header (default `agent`), so the filter is not a security boundary there.
+
 Query: `status` (optional), one of `pending`, `approved`, `redeemed`, `rejected`, `expired`, `broken`.
 
 Response `200`:
@@ -266,9 +275,9 @@ Response `200`:
 }
 ```
 
-`stats` counts all pacts regardless of the `status` filter.
+`stats` counts all pacts in the gate, regardless of the `status` filter and of the agent filter.
 
-Errors: `401 unauthorized`, `400 invalid_input` (unknown `status`).
+Errors: `401 unauthorized`, `400 invalid_input` (unknown `status`, or in demo mode an invalid `x-seance-agent` with an agent key).
 
 ```sh
 curl -H "x-seance-reviewer-key: demo-reviewer-key" "http://localhost:6660/api/pacts?status=pending"
@@ -285,10 +294,12 @@ Request body:
 | Field | Type | Rules |
 | --- | --- | --- |
 | `tool` | string | 1-100 chars, letters, digits, `_ . : / -` |
-| `target` | string | non-empty, at most 200 chars |
+| `target` | string | non-empty, at most 200 chars, no control or invisible formatting characters |
 | `environment` | string | 1-40 chars, letters, digits, `_ . -` |
-| `args` | object | JSON object (use `{}` for none), at most 32 KiB canonical, no non-finite numbers |
+| `args` | object | JSON object (use `{}` for none), at most 32 KiB canonical, no non-finite numbers, no integers beyond `Number.isSafeInteger` (send them as strings), no control or invisible formatting characters in keys or string values |
 | `justification` | string | 3-1000 chars after trimming |
+
+"Control or invisible formatting characters" means Unicode categories `Cc` and `Cf`: for example NUL, ESC, zero-width spaces and bidi overrides, which could make a reviewer misread what they sign. Inside `args` string values, `\n`, `\r` and `\t` are allowed; in `target` and in `args` keys they are not. The error message names the offending path, for example `args.cmd contains control or invisible formatting characters`. An unsafe integer fails with `args cannot be hashed: Integers larger than 2^53 must be sent as strings`. `args` nested more than 32 levels deep is rejected by the same check.
 
 Other fields are ignored.
 
@@ -310,8 +321,8 @@ Errors, in the order they are checked:
 | `unsupported_media_type` | 415 | wrong `Content-Type` |
 | `too_large` | 413 | body over 64 KiB |
 | `invalid_json` | 400 | body is not JSON |
-| `invalid_input` | 400 | `details.field` is `body`, `tool`, `target`, `environment`, `args` or `justification` |
-| `capacity` | 507 | pact limit reached |
+| `invalid_input` | 400 | `details.field` is `body` (not a JSON object), `tool`, `target`, `environment`, `args` or `justification` |
+| `capacity` | 507 | `SEANCE_MAX_PACTS` open pacts already exist |
 
 ```sh
 curl -X POST http://localhost:6660/api/pacts \
@@ -369,13 +380,14 @@ Errors, in the order they are checked:
 | `unsupported_media_type` | 415 | wrong `Content-Type` (the body is read before the key is checked) |
 | `too_large` | 413 | body over 64 KiB |
 | `invalid_json` | 400 | body is not JSON |
+| `invalid_input` | 400 | body is not a JSON object (`field: body`) |
 | `unauthorized` | 401 | missing or invalid `x-seance-reviewer-key` |
 | `invalid_input` | 400 | demo mode: invalid `reviewer` (`details.field` is `reviewer`) |
 | `not_found` | 404 | no such pact |
 | `invalid_input` | 400 | `decision` is not `approve`/`reject` (`field: decision`), or a rejection note is shorter than 3 chars (`field: note`) |
 | `not_pending` | 409 | pact is not `pending` (includes pacts that just expired) |
-| `self_approval` | 403 | reviewer name equals `requestedBy` |
-| `duplicate_reviewer` | 409 | this reviewer already signed |
+| `self_approval` | 403 | reviewer name equals `requestedBy` after normalisation (applies to approve and reject) |
+| `duplicate_reviewer` | 409 | `approve` from a reviewer who already signed. A `reject` from that reviewer is accepted. |
 
 ```sh
 curl -X POST http://localhost:6660/api/pacts/pact_3f1c2a9e-8b7d-4c3a-9f10-2b6e5d4c3a21/decision \
@@ -431,9 +443,10 @@ Errors, in the order they are checked:
 | `unsupported_media_type` | 415 | wrong `Content-Type` |
 | `too_large` | 413 | body over 64 KiB |
 | `invalid_json` | 400 | body is not JSON |
+| `invalid_input` | 400 | body is not a JSON object (`field: body`) |
 | `not_found` | 404 | no such pact |
-| `invalid_input` | 400 | invalid `body`, `tool`, `target`, `environment` or `args` |
-| `wrong_agent` | 403 | caller is not `requestedBy` |
+| `invalid_input` | 400 | invalid `tool`, `target`, `environment` or `args` |
+| `wrong_agent` | 403 | caller is not `requestedBy` (after normalisation) |
 | `already_redeemed` | 409 | pact already redeemed |
 | `pact_pending`, `pact_rejected`, `pact_expired`, `pact_broken` | 409 | pact is in that status |
 | `pact_broken` | 409 | action hash differs; `details.changes` lists the differences |
@@ -516,6 +529,8 @@ Response `200` when broken:
 
 Other `reason` values: `Sequence gap: expected #N, found #M` and `Event #N does not link to event #N-1`.
 
+The server runs the same check on the data file at startup and refuses to start if the ledger is broken. This endpoint checks the ledger the running server holds in memory.
+
 Errors: `401 unauthorized`.
 
 ```sh
@@ -526,7 +541,7 @@ curl -H "x-seance-agent-key: demo-agent-key" http://localhost:6660/api/ledger/ve
 
 ### POST /api/demo/summon
 
-Creates five sample pacts (`read_logs`, `update_ticket`, `deploy_service`, `send_email`, `drop_table`) from agents `kiro-agent` and `support-bot`. Only available in demo mode. No request body is read.
+Creates five sample pacts (`read_logs`, `update_ticket`, `deploy_service`, `send_email`, `drop_table`) from agents `kiro-agent` and `support-bot`. Only available in demo mode; with configured keys it returns `404 not_found`. No request body is read. With the shipped policy, `read_logs` (low) and `update_ticket` (medium) are approved by policy, `deploy_service` and `send_email` need one reviewer, and `drop_table` needs two.
 
 Response `201`:
 
@@ -534,7 +549,7 @@ Response `201`:
 { "pacts": [ { "id": "pact_...", "tool": "read_logs", "status": "approved", "...": "..." } ] }
 ```
 
-Errors, in the order they are checked: `429 rate_limited`, `404 not_found` (demo mode is off), `401 unauthorized`, `507 capacity`. Pacts are created one by one, so a `capacity` error can arrive after some of the five were already created.
+Errors, in the order they are checked: `429 rate_limited`, `404 not_found` (keys are configured), `401 unauthorized`, `507 capacity`. Pacts are created one by one, so a `capacity` error can arrive after some of the five were already created.
 
 ```sh
 curl -X POST -H "x-seance-reviewer-key: demo-reviewer-key" http://localhost:6660/api/demo/summon

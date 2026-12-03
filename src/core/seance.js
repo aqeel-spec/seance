@@ -11,14 +11,14 @@ import { randomUUID } from 'node:crypto';
 import { actionHash, diffPaths } from './canonical.js';
 import { classify } from './policy.js';
 import { appendEvent, verifyLedger } from './ledger.js';
-import { GateError, validateAction, validateName } from './validate.js';
+import { GateError, identityKey, validateAction, validateName } from './validate.js';
 
 const MINUTE = 60_000;
 const OPEN_STATUSES = new Set(['pending', 'approved']);
 export const PACT_STATUSES = ['pending', 'approved', 'redeemed', 'rejected', 'expired', 'broken'];
 
 const clone = (v) => structuredClone(v);
-const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const sameName = (a, b) => identityKey(a) === identityKey(b);
 
 export class Seance {
   constructor({ store, policy, clock = () => new Date(), onChange = () => {}, maxPacts = 1000 }) {
@@ -89,8 +89,11 @@ export class Seance {
   requestPact(input, requestedBy) {
     const action = validateAction(input, { requireJustification: true });
     const agent = validateName(requestedBy, 'agent');
-    if (this.#pacts.length >= this.maxPacts) {
-      throw new GateError(507, 'capacity', `This gate holds at most ${this.maxPacts} pacts`);
+    this.sweepExpired();
+    // Only open pacts count, so closed history can never lock the gate.
+    const open = this.#pacts.filter((p) => OPEN_STATUSES.has(p.status)).length;
+    if (open >= this.maxPacts) {
+      throw new GateError(507, 'capacity', `This gate holds at most ${this.maxPacts} open pacts`);
     }
 
     const now = this.clock();
@@ -158,7 +161,8 @@ export class Seance {
     if (sameName(name, pact.requestedBy)) {
       throw new GateError(403, 'self_approval', 'The requesting agent cannot decide its own pact');
     }
-    if (pact.approvals.some((a) => sameName(a.reviewer, name))) {
+    // A reviewer who already signed may still reject (change of mind), but never sign twice.
+    if (decision === 'approve' && pact.approvals.some((a) => sameName(a.reviewer, name))) {
       throw new GateError(409, 'duplicate_reviewer', `${name} has already signed this pact; a different reviewer must sign`);
     }
 
@@ -233,6 +237,7 @@ export class Seance {
   }
 
   ledger({ limit = 100, offset = 0 } = {}) {
+    this.sweepExpired();
     const all = this.#ledger;
     const lim = Math.min(Math.max(Number(limit) || 100, 1), 500);
     const off = Math.max(Number(offset) || 0, 0);

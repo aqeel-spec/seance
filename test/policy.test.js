@@ -33,11 +33,51 @@ test('rotate_secret is critical in any environment', () => {
   assert.equal(rate('rotate_secret', 'production').risk, 'critical');
 });
 
-test('unknown tool outside production gets the medium default', () => {
-  const v = rate('update_ticket', 'staging');
-  assert.equal(v.risk, 'medium');
+test('unknown tool fails safe to the high default (review H1)', () => {
+  const v = rate('frobnicate_widget', 'staging');
+  assert.equal(v.risk, 'high');
   assert.deepEqual(v.ruleIds, []);
   assert.deepEqual(v.reasons, ['No rule matched; default risk applied']);
+});
+
+test('ticket updates outside production are medium and sealed by policy', () => {
+  const v = rate('update_ticket', 'staging');
+  assert.equal(v.risk, 'medium');
+  assert.deepEqual(v.ruleIds, ['collaboration-write']);
+});
+
+test('review regressions: risky names, camelCase, prod aliases, args and read-prefix tricks', () => {
+  const cases = [
+    ['git_push_force', 'production', {}, 'critical'],
+    ['rm', 'staging', {}, 'high'],
+    ['remove_user', 'staging', {}, 'high'],
+    ['setSecret', 'staging', {}, 'critical'],
+    ['grant_admin', 'staging', {}, 'critical'],
+    ['refundOrder', 'staging', {}, 'high'],
+    ['email_customers', 'staging', {}, 'high'],
+    ['drop_table', 'prd', {}, 'critical'],
+    ['update_config', 'live', {}, 'high'],
+    ['drop_table', 'eu-production', {}, 'critical'],
+    ['run_shell', 'local', { command: 'rm -rf /' }, 'critical'],
+    ['run_shell', 'local', { command: 'npm test' }, 'high'],
+    ['query', 'production', { sql: 'DELETE FROM orders' }, 'critical'],
+    ['get_or_create_user', 'production', {}, 'high'],
+    ['fetch_and_apply', 'production', {}, 'high'],
+    ['get_dropdown_options', 'production', {}, 'low'],
+  ];
+  for (const [tool, environment, args, expected] of cases) {
+    const v = classify(policy, { tool, target: 'svc', environment, args });
+    assert.equal(v.risk, expected, `${tool} in ${environment} ${JSON.stringify(args)} => ${v.risk} (${v.ruleIds})`);
+  }
+});
+
+test('compilePolicy rejects unknown match keys and duplicate rule ids (review L9)', () => {
+  const base = { approvalsRequired: { low: 0, medium: 0, high: 1, critical: 2 } };
+  assert.throws(() => compilePolicy({ ...base, rules: [{ id: 'a', risk: 'high', match: { tol: 'x' } }] }), /unknown match key/);
+  assert.throws(
+    () => compilePolicy({ ...base, rules: [{ id: 'a', risk: 'high', match: { tool: 'x' } }, { id: 'a', risk: 'low', match: { tool: 'y' } }] }),
+    /more than once/,
+  );
 });
 
 test('highest risk wins when several rules match, reasons come from the winners only', () => {

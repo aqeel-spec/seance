@@ -49,11 +49,23 @@ await seance.guard(
 | `PORT` | 6660 | HTTP port |
 | `SEANCE_AGENT_KEYS` | unset (demo) | `name:key,name:key`. The key fixes the agent's identity |
 | `SEANCE_REVIEWER_KEYS` | unset (demo) | `alice:key,bob:key`. The key fixes the reviewer's identity |
-| `SEANCE_DEMO` | unset | `1` keeps demo features on with configured keys, which publishes the first keys |
+| `HOST` | `127.0.0.1` in demo mode, `0.0.0.0` with keys | Bind address |
 | `SEANCE_DATA_FILE` | `data/seance.json` | State and ledger |
 | `SEANCE_POLICY_FILE` | `config/policy.json` | Risk rules |
+| `SEANCE_MAX_PACTS` | 1000 | Maximum open pacts |
+| `SEANCE_WRITE_LIMIT` | 60 | Writes per IP per minute |
 
-If either key variable is unset, Séance runs in demo mode. Demo mode uses shared, published keys, and it says so in the UI, the startup log and `/api/config`.
+If neither key variable is set, Séance runs in demo mode on loopback with shared, published keys, and it says so in the UI, the startup log and `/api/config`. Setting only one of the two variables, short keys (under 16 characters), or a key reused across identities stops the server at startup. So does a tampered ledger.
+
+## Tests
+
+```
+npm test        # 68 tests, node:test, no dependencies
+```
+
+## Docs
+
+[API](docs/API.md) · [MCP](docs/MCP.md) · [Policy](docs/POLICY.md) · [Deploy](docs/DEPLOY.md) · [Code review and fixes](docs/REVIEW.md)
 
 ## Repository map
 

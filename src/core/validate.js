@@ -17,8 +17,29 @@ export const MAX_ARGS_BYTES = 32 * 1024;
 
 const bad = (message, field) => new GateError(400, 'invalid_input', message, { field });
 
+// Comparable identity: "Gomez  Addams", "gomez-addams" and "Gomez_Addams" are one person.
+export function identityKey(name) {
+  return name.trim().toLowerCase().replace(/[\s_.\-]+/g, '-');
+}
+
+// Control and format characters (bidi overrides, zero-width) let a reviewer misread what they sign.
+const INVISIBLE_RE = /[\p{Cc}\p{Cf}]/u;
+
+function findInvisible(value, path, depth = 0) {
+  if (depth > 32) return path;
+  if (typeof value === 'string') return INVISIBLE_RE.test(value.replace(/[\n\r\t]/g, '')) ? path : null;
+  if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      if (INVISIBLE_RE.test(k)) return `${path}.${k}`;
+      const hit = findInvisible(v, `${path}.${k}`, depth + 1);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
 export function validateName(value, field = 'name') {
-  const name = typeof value === 'string' ? value.trim() : '';
+  const name = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
   if (!NAME_RE.test(name)) {
     throw bad(`${field} must be 1-64 characters: letters, digits, space, _ . @ -`, field);
   }
@@ -35,6 +56,7 @@ export function validateAction(input, { requireJustification = false } = {}) {
   if (typeof target !== 'string' || target.trim().length === 0 || target.length > 200) {
     throw bad('target must be a non-empty string of at most 200 characters', 'target');
   }
+  if (INVISIBLE_RE.test(target)) throw bad('target must not contain control or invisible formatting characters', 'target');
   if (typeof environment !== 'string' || !ENV_RE.test(environment)) {
     throw bad('environment must be 1-40 characters: letters, digits, _ . -', 'environment');
   }
@@ -48,6 +70,8 @@ export function validateAction(input, { requireJustification = false } = {}) {
     throw bad(`args cannot be hashed: ${err.message}`, 'args');
   }
   if (size > MAX_ARGS_BYTES) throw bad(`args must be at most ${MAX_ARGS_BYTES} bytes`, 'args');
+  const hidden = findInvisible(args, 'args');
+  if (hidden) throw bad(`${hidden} contains control or invisible formatting characters`, 'args');
 
   const action = { tool, target, environment, args };
   if (requireJustification) {

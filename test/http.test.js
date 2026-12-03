@@ -196,3 +196,105 @@ test('server refuses to start on a corrupt data file and leaves it untouched', a
     removeDir(dir);
   }
 });
+
+// ---- regressions for docs/REVIEW.md findings ----
+
+test('a null or array body on /decision is 400, not 500 (review L4)', async () => {
+  const pact = await request();
+  for (const raw of ['null', '[]']) {
+    const r = await call('POST', `/api/pacts/${pact.id}/decision`, {
+      raw,
+      headers: { ...reviewerHeaders(), 'content-type': 'application/json' },
+    });
+    assert.equal(r.status, 400, raw);
+  }
+});
+
+test('an oversized body gets a 413 response (review L5)', async () => {
+  const r = await call('POST', '/api/pacts', {
+    raw: JSON.stringify({ pad: 'x'.repeat(70 * 1024) }),
+    headers: { ...agentHeaders(), 'content-type': 'application/json' },
+  });
+  assert.equal(r.status, 413);
+  assert.equal(r.json.error.code, 'too_large');
+});
+
+test('agents see only their own pacts; reviewers see all (review L9)', async () => {
+  await request(DEPLOY, 'agent-one');
+  await request(DEPLOY, 'agent-two');
+  const mine = await call('GET', '/api/pacts', { headers: agentHeaders('agent-one') });
+  assert.ok(mine.json.pacts.length >= 1);
+  assert.ok(mine.json.pacts.every((p) => p.requestedBy === 'agent-one'));
+  const all = await call('GET', '/api/pacts', { headers: reviewerHeaders() });
+  assert.ok(all.json.pacts.some((p) => p.requestedBy === 'agent-two'));
+});
+
+test('half-configured keys refuse to start (review M3)', async () => {
+  const dir = tempDir();
+  try {
+    const r = await runToExit(['src/server.js'], {
+      PORT: String(await freePort()),
+      SEANCE_DATA_FILE: path.join(dir, 's.json'),
+      SEANCE_AGENT_KEYS: 'bot:aaaaaaaaaaaaaaaaaaaa',
+      SEANCE_REVIEWER_KEYS: '',
+    });
+    assert.notEqual(r.code, 0);
+    assert.match(r.stderr, /SEANCE_AGENT_KEYS and SEANCE_REVIEWER_KEYS/);
+  } finally {
+    removeDir(dir);
+  }
+});
+
+test('a key shared between an agent and a reviewer refuses to start (review M3)', async () => {
+  const dir = tempDir();
+  try {
+    const r = await runToExit(['src/server.js'], {
+      PORT: String(await freePort()),
+      SEANCE_DATA_FILE: path.join(dir, 's.json'),
+      SEANCE_AGENT_KEYS: 'bot:same-key-1234567890',
+      SEANCE_REVIEWER_KEYS: 'alice:same-key-1234567890',
+    });
+    assert.notEqual(r.code, 0);
+    assert.match(r.stderr, /unique/);
+  } finally {
+    removeDir(dir);
+  }
+});
+
+test('configured keys never publish keys and disable demo summon, even with SEANCE_DEMO=1 (review C1)', async () => {
+  const s = await startServer({
+    env: {
+      SEANCE_AGENT_KEYS: 'bot:agent-secret-key-0001',
+      SEANCE_REVIEWER_KEYS: 'alice:reviewer-secret-key-1',
+      SEANCE_DEMO: '1',
+    },
+  });
+  try {
+    const c = api(s.baseUrl);
+    const cfg = await c('GET', '/api/config');
+    assert.equal(cfg.json.demoMode, false);
+    assert.equal(cfg.json.demoKeys, undefined);
+    assert.ok(!cfg.text.includes('secret-key'));
+    const summon = await c('POST', '/api/demo/summon', { body: {}, headers: { 'x-seance-reviewer-key': 'reviewer-secret-key-1' } });
+    assert.equal(summon.status, 404);
+  } finally {
+    await s.stop();
+  }
+});
+
+test('server refuses to start on a tampered ledger (review M2)', async () => {
+  const dir = tempDir();
+  try {
+    const s = await startServer({ dataFile: path.join(dir, 's.json') });
+    await api(s.baseUrl)('POST', '/api/pacts', { body: DEPLOY, headers: agentHeaders() });
+    await s.stop();
+    const state = JSON.parse(fs.readFileSync(path.join(dir, 's.json'), 'utf8'));
+    state.ledger[0].actor = 'nobody';
+    fs.writeFileSync(path.join(dir, 's.json'), JSON.stringify(state));
+    const r = await runToExit(['src/server.js'], { PORT: String(await freePort()), SEANCE_DATA_FILE: path.join(dir, 's.json'), SEANCE_AGENT_KEYS: '', SEANCE_REVIEWER_KEYS: '' });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /Refusing to start/);
+  } finally {
+    removeDir(dir);
+  }
+});

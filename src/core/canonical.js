@@ -7,6 +7,10 @@ export function canonicalize(value) {
   const type = typeof value;
   if (type === 'number') {
     if (!Number.isFinite(value)) throw new TypeError('Non-finite numbers cannot be canonicalized');
+    // Integers beyond 2^53 were already rounded by JSON.parse; refuse rather than sign a different number.
+    if (Number.isInteger(value) && !Number.isSafeInteger(value)) {
+      throw new TypeError('Integers larger than 2^53 must be sent as strings');
+    }
     return JSON.stringify(value);
   }
   if (type === 'boolean' || type === 'string') return JSON.stringify(value);
@@ -36,8 +40,8 @@ export function diffPaths(before, after, path = '', out = [], limit = 20) {
     for (const key of keys) {
       if (out.length >= limit) break;
       const childPath = Array.isArray(before) ? `${path}[${key}]` : path ? `${path}.${key}` : key;
-      if (!(key in before)) out.push({ path: childPath, change: 'added', after: after[key] });
-      else if (!(key in after)) out.push({ path: childPath, change: 'removed', before: before[key] });
+      if (!Object.hasOwn(before, key)) out.push({ path: childPath, change: 'added', after: after[key] });
+      else if (!Object.hasOwn(after, key)) out.push({ path: childPath, change: 'removed', before: before[key] });
       else diffPaths(before[key], after[key], childPath, out, limit);
     }
     return out;

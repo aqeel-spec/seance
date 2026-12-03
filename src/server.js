@@ -8,13 +8,12 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { Store } from './core/store.js';
 import { loadPolicy, describePolicy } from './core/policy.js';
 import { Seance } from './core/seance.js';
-import { GateError, validateName } from './core/validate.js';
+import { GateError, identityKey, validateName } from './core/validate.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
 
 const PORT = Number(env.PORT) || 6660;
-const HOST = env.HOST || '0.0.0.0';
 const DATA_FILE = path.resolve(env.SEANCE_DATA_FILE || path.join(root, 'data', 'seance.json'));
 const POLICY_FILE = path.resolve(env.SEANCE_POLICY_FILE || path.join(root, 'config', 'policy.json'));
 const MAX_BODY_BYTES = 64 * 1024;
@@ -33,10 +32,25 @@ function parseKeys(spec, variable) {
     });
 }
 
-const configured = Boolean(env.SEANCE_AGENT_KEYS && env.SEANCE_REVIEWER_KEYS);
-const DEMO_MODE = !configured || env.SEANCE_DEMO === '1';
+// Fail closed on half-configured keys instead of silently falling back to demo mode.
+if (Boolean(env.SEANCE_AGENT_KEYS) !== Boolean(env.SEANCE_REVIEWER_KEYS)) {
+  throw new Error('Set both SEANCE_AGENT_KEYS and SEANCE_REVIEWER_KEYS, or neither (demo mode).');
+}
+const configured = Boolean(env.SEANCE_AGENT_KEYS);
+// Demo mode exists only without configured keys, so real keys are never published.
+const DEMO_MODE = !configured;
 const AGENTS = configured ? parseKeys(env.SEANCE_AGENT_KEYS, 'SEANCE_AGENT_KEYS') : [{ name: null, key: 'demo-agent-key' }];
 const REVIEWERS = configured ? parseKeys(env.SEANCE_REVIEWER_KEYS, 'SEANCE_REVIEWER_KEYS') : [{ name: null, key: 'demo-reviewer-key' }];
+if (configured) {
+  const all = [...AGENTS, ...REVIEWERS];
+  if (all.some((e) => e.key.length < 16)) throw new Error('Every configured key must be at least 16 characters.');
+  if (new Set(all.map((e) => e.key)).size !== all.length) {
+    throw new Error('Keys must be unique; one key cannot belong to two identities or to both an agent and a reviewer.');
+  }
+}
+
+// Demo mode listens on loopback unless HOST is set explicitly (e.g. for a public demo instance).
+const HOST = env.HOST || (DEMO_MODE ? '127.0.0.1' : '0.0.0.0');
 
 const digest = (s) => createHash('sha256').update(String(s)).digest();
 function findKey(list, provided) {
@@ -117,21 +131,30 @@ function readJson(req) {
     }
     let size = 0;
     const chunks = [];
+    let tooLarge = false;
     req.on('data', (chunk) => {
+      if (tooLarge) return; // keep draining so the 413 response can be delivered
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
+        tooLarge = true;
+        chunks.length = 0;
         reject(new GateError(413, 'too_large', `Body must be at most ${MAX_BODY_BYTES} bytes`));
-        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
+      if (tooLarge) return;
+      let parsed;
       try {
-        resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {});
+        parsed = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
       } catch {
-        reject(new GateError(400, 'invalid_json', 'Body is not valid JSON'));
+        return reject(new GateError(400, 'invalid_json', 'Body is not valid JSON'));
       }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return reject(new GateError(400, 'invalid_input', 'Body must be a JSON object', { field: 'body' }));
+      }
+      resolve(parsed);
     });
     req.on('error', reject);
   });
@@ -235,8 +258,14 @@ async function route(req, res, url) {
 
   if (pathname === '/api/pacts') {
     if (method === 'GET') {
-      anyRole(req);
-      return send(res, 200, { pacts: seance.listPacts({ status: url.searchParams.get('status') || undefined }), stats: seance.stats() });
+      const role = anyRole(req);
+      let pacts = seance.listPacts({ status: url.searchParams.get('status') || undefined });
+      // Agents see only their own pacts; reviewers see everything.
+      if (role === 'agent') {
+        const me = identityKey(agentFrom(req));
+        pacts = pacts.filter((p) => identityKey(p.requestedBy) === me);
+      }
+      return send(res, 200, { pacts, stats: seance.stats() });
     }
     if (method === 'POST') {
       const agent = agentFrom(req);
@@ -307,9 +336,15 @@ setInterval(() => {
   for (const res of streams) res.write(': keep-alive\n\n');
 }, 25_000).unref();
 
+// Fail closed: never serve approvals on top of a tampered ledger.
+const startupCheck = seance.verifyLedger();
+if (!startupCheck.ok) {
+  console.error(`[seance] ledger BROKEN at #${startupCheck.brokenAt}: ${startupCheck.reason}. Refusing to start.`);
+  process.exit(1);
+}
+
 server.listen(PORT, HOST, () => {
-  const check = seance.verifyLedger();
-  console.log(`[seance] listening on http://localhost:${PORT}`);
+  console.log(`[seance] listening on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT} (bound to ${HOST})`);
   console.log(`[seance] mode: ${DEMO_MODE ? 'DEMO (shared published keys; do not use for real actions)' : 'configured keys'}`);
-  console.log(`[seance] ledger: ${check.ok ? `intact, ${check.length} events` : `BROKEN at #${check.brokenAt}: ${check.reason}`}`);
+  console.log(`[seance] ledger: intact, ${startupCheck.length} events`);
 });

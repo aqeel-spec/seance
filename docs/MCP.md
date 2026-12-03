@@ -4,7 +4,9 @@
 
 - Transport: stdio, JSON-RPC 2.0, one JSON message per line.
 - stdout carries protocol messages only. Diagnostics go to stderr (for example `[seance-mcp] ready; gate at http://localhost:6660`).
-- Methods handled: `initialize`, `ping`, `tools/list`, `tools/call`. Notifications (messages without an `id`) are accepted and ignored. Other requests get JSON-RPC error `-32601`.
+- Methods handled: `initialize`, `ping`, `tools/list`, `tools/call`. Other requests get JSON-RPC error `-32601`.
+- Notifications (messages without an `id`, or with `id: null`) never get a response, whatever their method.
+- A line that parses as JSON but is not an object (an array, a number, a string or `null`) gets error `-32600` with `id: null`. Batches are therefore not supported.
 - Run it by hand with `npm run mcp` or `node src/mcp.js`. `package.json` also declares it as the `seance-mcp` bin.
 
 ## Environment variables
@@ -15,7 +17,7 @@
 | `SEANCE_AGENT_KEY` | `demo-agent-key` | Sent as `x-seance-agent-key`. |
 | `SEANCE_AGENT_NAME` | `kiro-agent` | Sent as `x-seance-agent`. Only used in demo mode; with configured keys the server takes the name bound to the key. |
 
-With configured keys on the server, set `SEANCE_AGENT_KEY` to the key of a named agent from `SEANCE_AGENT_KEYS`. The default demo key is rejected (`unauthorized`) once the server runs with configured keys.
+The server is in demo mode when it has no keys configured. With configured keys on the server, set `SEANCE_AGENT_KEY` to the key of a named agent from `SEANCE_AGENT_KEYS`. The default demo key is rejected (`unauthorized`) once the server runs with configured keys.
 
 ## Configure in Kiro
 
@@ -76,13 +78,13 @@ Every pact tool returns a summary of the pact as JSON text:
 
 `rejection` (`{reviewer, note, at}`) is added when the pact was rejected and `breach` (`{at, attemptedHash, changes}`) when it was broken.
 
-When the HTTP call fails, the tool result has `isError: true` and the text is `<code>: <message>`, followed by the error `details` as JSON when present. The codes are the HTTP API error codes listed in [API.md](API.md#error-codes). If the server cannot be reached (`ECONNREFUSED`), the message ends with `(is the Séance server running at <SEANCE_URL>?)`.
+When the HTTP call fails, the tool result has `isError: true` and the text is `<code>: <message>`, followed by the error `details` as JSON when present. The codes are the HTTP API error codes listed in [API.md](API.md#error-codes). If the server cannot be reached (the underlying network error is `ECONNREFUSED`, `ENOTFOUND`, `ETIMEDOUT`, `ECONNRESET` or `EAI_AGAIN`), the message ends with `(is the Séance server running at <url>? Check SEANCE_URL)`, where `<url>` is the configured `SEANCE_URL`.
 
 ## Tools
 
 ### seance_request_pact
 
-Ask a human to approve an action before running it. Low and medium risk actions may be approved by policy immediately with the shipped policy; high and critical ones wait for named reviewers.
+Ask a human to approve an action before running it. With the shipped policy, low and medium risk actions are approved by policy immediately; high and critical ones wait for named reviewers. A tool that no policy rule recognises is high risk and needs one reviewer (see [POLICY.md](POLICY.md)).
 
 Input schema:
 
@@ -254,9 +256,12 @@ These are JSON-RPC errors, not tool results:
 | Code | When |
 | --- | --- |
 | `-32700` | A line is not valid JSON (`id` is `null`) |
-| `-32601` | Unknown method |
+| `-32600` | The message is valid JSON but not an object (`id` is `null`) |
+| `-32601` | Unknown method in a request |
 | `-32602` | `tools/call` with an unknown tool name |
-| `-32603` | Unexpected failure inside the bridge |
+| `-32603` | Unexpected failure inside the bridge while handling a request |
+
+Notifications never produce any of these.
 
 ## Quick manual test
 

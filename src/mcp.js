@@ -92,8 +92,11 @@ const reply = (id, result) => write({ jsonrpc: '2.0', id, result });
 const fail = (id, code, message) => write({ jsonrpc: '2.0', id, error: { code, message } });
 
 async function handle(msg) {
+  if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return fail(null, -32600, 'Invalid request');
   const { id, method, params } = msg;
   const isRequest = id !== undefined && id !== null;
+  // Notifications (no id) never get a response.
+  if (!isRequest) return;
   switch (method) {
     case 'initialize':
       return reply(id, {
@@ -116,7 +119,8 @@ async function handle(msg) {
         return reply(id, { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] });
       } catch (err) {
         const detail = err.details ? `\n${JSON.stringify(err.details, null, 2)}` : '';
-        const hint = err.cause?.code === 'ECONNREFUSED' ? ` (is the Séance server running at ${BASE_URL}?)` : '';
+        const unreachable = ['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN'].includes(err.cause?.code);
+        const hint = unreachable ? ` (is the Séance server running at ${BASE_URL}? Check SEANCE_URL)` : '';
         return reply(id, {
           content: [{ type: 'text', text: `${err.code || 'error'}: ${err.message}${hint}${detail}` }],
           isError: true,
@@ -124,7 +128,7 @@ async function handle(msg) {
       }
     }
     default:
-      if (isRequest) return fail(id, -32601, `Method not found: ${method}`);
+      return fail(id, -32601, `Method not found: ${method}`);
   }
 }
 
@@ -139,7 +143,7 @@ rl.on('line', (line) => {
   }
   handle(msg).catch((err) => {
     console.error('[seance-mcp]', err);
-    if (msg.id !== undefined && msg.id !== null) fail(msg.id, -32603, 'Internal error');
+    if (msg && msg.id !== undefined && msg.id !== null) fail(msg.id, -32603, 'Internal error');
   });
 });
 console.error(`[seance-mcp] ready; gate at ${BASE_URL}`);

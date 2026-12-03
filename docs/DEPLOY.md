@@ -7,13 +7,12 @@ Séance is one Node.js process (`src/server.js`) with no npm dependencies. It ne
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `PORT` | `6660` | HTTP port |
-| `HOST` | `0.0.0.0` | Bind address |
+| `HOST` | `127.0.0.1` in demo mode, `0.0.0.0` with configured keys | Bind address |
 | `SEANCE_AGENT_KEYS` | unset | `name:key,name:key`. Each key fixes the agent's identity. |
 | `SEANCE_REVIEWER_KEYS` | unset | `name:key,name:key`. Each key fixes the reviewer's identity. |
-| `SEANCE_DEMO` | unset | `1` forces demo mode even with configured keys. Never set this in production. |
 | `SEANCE_DATA_FILE` | `data/seance.json` | Pacts and ledger |
 | `SEANCE_POLICY_FILE` | `config/policy.json` | Risk rules, see [POLICY.md](POLICY.md) |
-| `SEANCE_MAX_PACTS` | `1000` | Maximum number of stored pacts. Requests beyond it get `507 capacity`. |
+| `SEANCE_MAX_PACTS` | `1000` | Maximum number of open (`pending` or `approved`) pacts. Requests beyond it get `507 capacity`. Closed pacts do not count. |
 | `SEANCE_WRITE_LIMIT` | `60` | Maximum POST requests per minute per client address |
 
 ## Configured keys
@@ -27,8 +26,16 @@ SEANCE_REVIEWER_KEYS="alice:7d2a...,bob:e45f..."
 
 - Each entry is `name:key`. Entries are separated by commas. The name is everything before the first `:`, the key is everything after it (trimmed).
 - Names must be 1 to 64 characters from letters, digits, space, `_ . @ -`. Keys cannot contain commas.
-- A malformed entry stops the server at startup (`SEANCE_AGENT_KEYS entries must look like name:key`, or a name validation error).
+- Every key must be at least 16 characters.
+- Every key must be unique across all agents and reviewers. One key cannot belong to two names, or to both an agent and a reviewer.
 - With configured keys, the server takes the caller's name from the key. The `x-seance-agent` header and the `reviewer` body field are ignored, so a caller cannot claim another name.
+
+The server refuses to start (fail closed) when:
+
+- only one of `SEANCE_AGENT_KEYS` and `SEANCE_REVIEWER_KEYS` is set: `Set both SEANCE_AGENT_KEYS and SEANCE_REVIEWER_KEYS, or neither (demo mode).`
+- an entry is malformed: `SEANCE_AGENT_KEYS entries must look like name:key`, or a name validation error.
+- a key is shorter than 16 characters: `Every configured key must be at least 16 characters.`
+- a key appears twice: `Keys must be unique; one key cannot belong to two identities or to both an agent and a reviewer.`
 
 Generate long random keys, for example:
 
@@ -40,21 +47,29 @@ Guidelines:
 
 - Give every reviewer and every agent its own key. Two people sharing one reviewer key count as one reviewer, so critical pacts would still need a second key.
 - Do not reuse a name in both lists. The self-approval check compares names, and a reviewer named the same as an agent cannot sign that agent's pacts.
+- Names are compared after normalisation: case is ignored and runs of spaces, `_`, `.` and `-` count as one separator. `alice-smith` and `Alice_Smith` are the same reviewer, so two entries with such names count once, and `kiro_agent` as a reviewer cannot sign pacts from `kiro-agent`.
 - Store keys in the platform's secret store, not in the repository.
 - Rotating a key means changing the variable and restarting. Pacts and the ledger keep the names, so rotation does not affect history.
 
 ## Demo mode warning
 
-If `SEANCE_AGENT_KEYS` or `SEANCE_REVIEWER_KEYS` is unset, Séance runs in demo mode. Setting only one of them is not enough: the server ignores it and falls back to demo mode for both roles.
+Demo mode means no keys are configured: neither `SEANCE_AGENT_KEYS` nor `SEANCE_REVIEWER_KEYS` is set. There is no separate switch. Setting only one of the two variables does not fall back to demo mode; the server refuses to start.
 
 In demo mode:
 
 - The keys are the published `demo-agent-key` and `demo-reviewer-key`.
 - Anyone can choose any agent name (`x-seance-agent`) or reviewer name (`reviewer` field), so self-approval and duplicate-reviewer checks can be bypassed by typing a different name.
-- `GET /api/config`, which needs no auth, returns the keys in `demoKeys`.
-- `POST /api/demo/summon` is enabled.
+- `GET /api/config`, which needs no auth, returns the demo keys in `demoKeys`.
+- `POST /api/demo/summon` is enabled. With configured keys it returns `404 not_found`.
+- The server binds to `127.0.0.1` unless `HOST` is set, so it is reachable only from the same machine.
 
-With `SEANCE_DEMO=1` and configured keys, demo mode is also on and `/api/config` publishes the **first configured agent key and the first configured reviewer key**. Do not set it on a deployed gate.
+Configured keys are never published: `demoKeys` appears only in demo mode.
+
+### Public demo instance
+
+To run a demo that other people can reach, set `HOST=0.0.0.0` explicitly and leave both key variables unset. Such an instance is unsafe for real actions. The reviewer key is published in `/api/config`, so anyone can approve any pact. Use it only with actions that are never executed.
+
+### Seeing the mode
 
 Demo mode is always visible in three places: `demoMode: true` in `GET /api/config`, a banner in the UI, and this startup log line:
 
@@ -62,7 +77,7 @@ Demo mode is always visible in three places: `demoMode: true` in `GET /api/confi
 [seance] mode: DEMO (shared published keys; do not use for real actions)
 ```
 
-With configured keys, the line reads `[seance] mode: configured keys`. Check it after every deploy, along with:
+With configured keys, the line reads `[seance] mode: configured keys`. The line before it shows the bind address, for example `[seance] listening on http://localhost:6660 (bound to 0.0.0.0)`. Check both after every deploy, along with:
 
 ```sh
 curl https://your-gate.example.com/api/config
@@ -83,9 +98,9 @@ All state, pacts and the hash-chained ledger, lives in one JSON file (`SEANCE_DA
 - It does not exist until the first change; the directory is created if needed.
 - Every change rewrites the whole file: the server writes `<file>.tmp` next to it and renames it over the original. The directory must be writable and on the same filesystem.
 - If the file exists but cannot be parsed, or lacks the `pacts` or `ledger` arrays, the server refuses to start. It never replaces a corrupt ledger with an empty one.
-- At startup the server verifies the ledger and logs `ledger: intact, N events` or `ledger: BROKEN at #N: <reason>`. A broken ledger is reported but does not stop the server.
+- At startup the server verifies the ledger hash chain. If it is intact, the log shows `[seance] ledger: intact, N events`. If it is broken, the server logs `[seance] ledger BROKEN at #N: <reason>. Refusing to start.` and exits with code 1. Restore a good backup (see below) or investigate before starting again.
 - Editing the file while the server runs has no effect, and the next change overwrites the edit.
-- Nothing is pruned. When `SEANCE_MAX_PACTS` is reached, new requests fail with `507 capacity`. To start over, stop the server, archive the file, and start again with no file. This starts a new ledger.
+- Nothing is pruned, so the file grows with every pact. `SEANCE_MAX_PACTS` limits only open pacts; when that many are `pending` or `approved`, new requests fail with `507 capacity` until some are decided, redeemed or expire. To start over, stop the server, archive the file, and start again with no file. This starts a new ledger.
 
 On a hosting platform, put the file on a persistent disk. Without one, every deploy or restart loses all pacts and the ledger.
 
@@ -107,7 +122,7 @@ On a hosting platform, put the file on a persistent disk. Without one, every dep
 
 1. Stop the server.
 2. Replace the data file with the backup.
-3. Start the server and check the `ledger:` line in the log.
+3. Start the server and check the `ledger: intact` line in the log. If the backup's ledger is broken, the server will not start.
 
 ## Single process
 
@@ -240,7 +255,7 @@ fly ssh sftp get /data/seance.json ./seance-backup.json
 ## Production checklist
 
 - Node.js 20 or newer.
-- Both `SEANCE_AGENT_KEYS` and `SEANCE_REVIEWER_KEYS` set, one key per person or agent; `SEANCE_DEMO` unset.
+- Both `SEANCE_AGENT_KEYS` and `SEANCE_REVIEWER_KEYS` set, one unique key of at least 16 characters per person or agent.
 - Startup log shows `mode: configured keys`; `/api/config` shows `demoMode: false` and no `demoKeys`.
 - `SEANCE_DATA_FILE` on a persistent disk.
 - One instance only.

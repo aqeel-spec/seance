@@ -4,7 +4,37 @@ Séance binds human approval to the SHA-256 of `{tool, target, environment, args
 
 Watch for: real keys leaked by `/api/config` when `SEANCE_DEMO=1` is combined with configured keys (confirmed). Fail-open default risk: `git_push_force`, `rm`, `run_shell {"command":"rm -rf /"}` are all auto-sealed (confirmed). Read-verb prefixes such as `query` and `get_or_create_user` count as low risk even in production (confirmed). A redeem with an extra `constructor` key returns 500 and leaves the pact `approved` with no ledger event (confirmed).
 
-**Verdict**: NEEDS_CHANGES
+**Verdict**: NEEDS_CHANGES (original review)
+
+## Fix status (after the review)
+
+Each fixed item has a regression test tagged `(review <id>)` in `test/`. 68/68 tests pass.
+
+| Finding | Status |
+| --- | --- |
+| C1 real keys published | Fixed: `SEANCE_DEMO` removed; demo mode only without configured keys |
+| H1 default fails open | Fixed: `defaultRisk: high`; rules can match `args`; new `shell` and `destructive-args` rules |
+| H2 read-prefix override | Fixed: read rule is an anchored allowlist with a `toolNot` denylist; `query`/`fetch` no longer low |
+| H3 regex gaps | Fixed: tool names normalised (camelCase, separators) and verb lists widened |
+| H4 production aliases | Fixed: `prod`, `prd`, `production`, `live` matched as words |
+| H5 demo self-approval | Mitigated: demo binds to `127.0.0.1` by default. Demo keys are still public by design |
+| M1 breach diff crash | Fixed: `Object.hasOwn` in `diffPaths` |
+| M2 ledger | Partly fixed: server refuses to start on a broken ledger. Tail truncation is still undetectable without an external anchor |
+| M3 key lists | Fixed: half-config, short and reused keys refuse to start |
+| M4 capacity | Fixed: only open pacts count |
+| M5 rate limiter | Open |
+| M6 no rollback on save failure | Open |
+| M7 display spoofing | Fixed: control/format characters rejected in `target` and `args` |
+| L1 name normalisation | Fixed: `identityKey()` collapses case, whitespace and `_ . -` |
+| L2 signer can't reject | Fixed |
+| L3 unsafe integers | Fixed: rejected; send as strings |
+| L4 null body | Fixed: 400 `invalid_input` |
+| L5 413 | Fixed: body is drained and 413 delivered |
+| L6 MCP robustness | Fixed: non-object → -32600; notifications never answered. `protocolVersion` still echoed |
+| L7 MCP hint | Fixed: names `SEANCE_URL`, covers more error codes |
+| L8 SSE | Open |
+| L9 policy typos / pact visibility | Fixed: unknown keys and duplicate ids rejected; agents list only their own pacts |
+| L10 spec drift / SDK | Partly fixed: `ledger()` and `requestPact()` sweep expiry. SDK base path and timeout open |
 
 Method: I read every file in scope and checked the claims marked "confirmed" with a throwaway in-memory probe (`.scratch/review-probe.mjs`) and a stdin probe of `src/mcp.js`. I edited no source files. Line numbers refer to the files as they are today.
 

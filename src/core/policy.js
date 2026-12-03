@@ -1,8 +1,10 @@
 // Risk policy: deterministic rules decide how much human sign-off an action needs.
 // When several rules match, the highest risk wins, so the policy fails toward caution.
 import { readFileSync } from 'node:fs';
+import { canonicalize } from './canonical.js';
 
 export const RISK_LEVELS = ['low', 'medium', 'high', 'critical'];
+const MATCH_KEYS = ['tool', 'toolNot', 'environment', 'target', 'args'];
 
 const rank = (risk) => RISK_LEVELS.indexOf(risk);
 
@@ -33,10 +35,15 @@ export function compilePolicy(raw) {
     throw new Error('Policy approvalsRequired.critical must be at least approvalsRequired.high');
   }
 
+  const seenIds = new Set();
   const rules = (raw.rules ?? []).map((rule, i) => {
     const id = rule.id ?? `rule-${i + 1}`;
     if (rank(rule.risk) < 0) throw new Error(`Policy rule "${id}": risk must be one of ${RISK_LEVELS.join(', ')}`);
+    if (seenIds.has(id)) throw new Error(`Policy rule id "${id}" is used more than once`);
+    seenIds.add(id);
     const match = rule.match ?? {};
+    const unknown = Object.keys(match).filter((k) => !MATCH_KEYS.includes(k));
+    if (unknown.length) throw new Error(`Policy rule "${id}": unknown match key(s) ${unknown.join(', ')}`);
     const compiled = {
       id,
       risk: rule.risk,
@@ -45,9 +52,10 @@ export function compilePolicy(raw) {
       toolNot: compileRegex(match.toolNot, id, 'toolNot'),
       environment: compileRegex(match.environment, id, 'environment'),
       target: compileRegex(match.target, id, 'target'),
+      args: compileRegex(match.args, id, 'args'),
     };
-    if (!compiled.tool && !compiled.environment && !compiled.target) {
-      throw new Error(`Policy rule "${id}" must match on at least one of tool, environment, target`);
+    if (!compiled.tool && !compiled.environment && !compiled.target && !compiled.args) {
+      throw new Error(`Policy rule "${id}" must match on at least one of tool, environment, target, args`);
     }
     return compiled;
   });
@@ -72,13 +80,26 @@ export function loadPolicy(file) {
   return compilePolicy(JSON.parse(readFileSync(file, 'utf8')));
 }
 
-export function classify(policy, { tool, target, environment }) {
+// "setSecret", "git.push-force" and "Drop Table" all become snake_case words
+// ("set_secret", "git_push_force", "drop_table") so rules can use (^|_)word(_|$).
+export function normalizeTool(tool) {
+  return String(tool)
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+export function classify(policy, { tool, target, environment, args = {} }) {
+  const name = normalizeTool(tool);
+  const argText = canonicalize(args);
   const matched = policy.rules.filter(
     (r) =>
-      (!r.tool || r.tool.test(tool)) &&
-      (!r.toolNot || !r.toolNot.test(tool)) &&
+      (!r.tool || r.tool.test(name)) &&
+      (!r.toolNot || !r.toolNot.test(name)) &&
       (!r.environment || r.environment.test(environment)) &&
-      (!r.target || r.target.test(target)),
+      (!r.target || r.target.test(target)) &&
+      (!r.args || r.args.test(argText)),
   );
   if (matched.length === 0) {
     return { risk: policy.defaultRisk, reasons: ['No rule matched; default risk applied'], ruleIds: [] };

@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "defaultRisk": "medium",
+  "version": 2,
+  "defaultRisk": "high",
   "approvalsRequired": {
     "low": 0,
     "medium": 0,
@@ -14,49 +14,76 @@
       "id": "read-only",
       "risk": "low",
       "reason": "Read-only operation",
-      "match": { "tool": "^(read|get|list|search|describe|fetch|query)([_.:/-]|$)" }
+      "match": {
+        "tool": "^(read|get|list|search|describe|show|view)(_[a-z0-9_]+)?$",
+        "toolNot": "(^|_)(or|and|create|update|set|write|apply|delete|remove|drop|put|post|send|exec|run|token|tokens|secret|secrets)(_|$)"
+      }
+    },
+    {
+      "id": "collaboration-write",
+      "risk": "medium",
+      "reason": "Low-impact change to tickets, issues or comments",
+      "match": { "tool": "^(update|create|add|comment|label|assign|close)_(ticket|issue|comment|task|card|note)s?$" }
     },
     {
       "id": "production-write",
       "risk": "high",
       "reason": "Changes something in production",
-      "match": { "environment": "^prod", "toolNot": "^(read|get|list|search|describe|fetch|query)([_.:/-]|$)" }
+      "match": {
+        "environment": "(^|[_.-])(prod|prd|production|live)([_.-]|$)|^prod",
+        "toolNot": "^(read|get|list|search|describe|show|view)(_|$)"
+      }
     },
     {
       "id": "external-comms",
       "risk": "high",
       "reason": "Sends a message to people outside the agent's sandbox",
-      "match": { "tool": "(send|post|notify)[_.:/-]?(email|mail|sms|message|slack|tweet|customers?)" }
+      "match": { "tool": "(^|_)(send|post|notify|email|emails|mail|sms|tweet|message|messages)(_|$)" }
     },
     {
       "id": "deploy",
       "risk": "high",
       "reason": "Changes what is running for users",
-      "match": { "tool": "(deploy|release|rollout|publish|migrate)" }
+      "match": { "tool": "(^|_)(deploy|release|rollout|publish|migrate|apply|terraform|helm|kubectl|push)(_|$)" }
     },
     {
       "id": "money",
       "risk": "high",
       "reason": "Moves or commits money",
-      "match": { "tool": "(^|[_.:/-])(pay|payment|refund|charge|invoice|transfer|payout)s?([_.:/-]|$)" }
+      "match": { "tool": "(^|_)(pay|payment|payments|refund|refunds|charge|invoice|transfer|payout|payouts)(_|$)" }
+    },
+    {
+      "id": "shell",
+      "risk": "high",
+      "reason": "Runs an arbitrary command",
+      "match": { "tool": "(^|_)(shell|exec|execute|command|bash|sh|powershell|pwsh|cmd|terminal)(_|$)" }
     },
     {
       "id": "destructive",
       "risk": "high",
       "reason": "Destructive or irreversible operation",
-      "match": { "tool": "(delete|drop|destroy|truncate|wipe|purge|force[_-]?push|rm[_-]?rf)" }
+      "match": { "tool": "(^|_)(delete|drop|destroy|truncate|wipe|purge|remove|rm|rmdir|erase|reset|force|revoke)(_|$)" }
     },
     {
       "id": "destructive-production",
       "risk": "critical",
       "reason": "Destructive operation in production",
-      "match": { "tool": "(delete|drop|destroy|truncate|wipe|purge|force[_-]?push|rm[_-]?rf)", "environment": "^prod" }
+      "match": {
+        "tool": "(^|_)(delete|drop|destroy|truncate|wipe|purge|remove|rm|rmdir|erase|reset|force|revoke)(_|$)",
+        "environment": "(^|[_.-])(prod|prd|production|live)([_.-]|$)|^prod"
+      }
+    },
+    {
+      "id": "destructive-args",
+      "risk": "critical",
+      "reason": "Arguments contain a destructive command",
+      "match": { "args": "(rm\\s+-[a-z]*(rf|fr)|drop\\s+(table|database|schema)|truncate\\s+table|delete\\s+from|--force\\b|push\\s+-f\\b|reset\\s+--hard|mkfs|format\\s+[a-z]:)" }
     },
     {
       "id": "security-controls",
       "risk": "critical",
       "reason": "Changes security controls, permissions or credentials",
-      "match": { "tool": "(^|[_.:/-])(iam|permissions?|roles?|secrets?|credentials?|firewall|api[_-]?keys?)([_.:/-]|$)" }
+      "match": { "tool": "(^|_)(iam|permission|permissions|role|roles|secret|secrets|credential|credentials|firewall|api_key|api_keys|grant|admin|sudo|token|tokens)(_|$)" }
     }
   ]
 }
