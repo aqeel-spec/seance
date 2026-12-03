@@ -293,6 +293,20 @@ await seance.guard(
     </form>
   </dialog>
 
+  <dialog id="proof-dialog">
+    <form method="dialog">
+      <div class="dialog-kicker">Portable proof</div>
+      <h2>Receipt you can verify offline</h2>
+      <p class="muted" id="proof-summary"></p>
+      <pre id="proof-json" class="proof-json" tabindex="0"></pre>
+      <p id="proof-copied" class="muted" role="status"></p>
+      <div class="actions">
+        <button type="button" id="proof-copy">Copy receipt</button>
+        <button value="cancel" class="ghost">Close</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="redeem-dialog">
     <form method="dialog" id="redeem-form">
       <div class="dialog-kicker">Binding demonstration</div>

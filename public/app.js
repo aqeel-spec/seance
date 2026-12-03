@@ -173,6 +173,9 @@ function pactCard(pact) {
     actions.push(h('button', { type: 'button', class: 'approve', onclick: () => openDecision(pact, 'approve') }, pact.approvalsRequired > 1 ? 'Add my approval' : 'Approve exact action'));
     actions.push(h('button', { type: 'button', class: 'danger', onclick: () => openDecision(pact, 'reject') }, 'Block action'));
   }
+  if (['approved', 'redeemed', 'broken', 'rejected'].includes(pact.status)) {
+    actions.push(h('button', { type: 'button', class: 'ghost proof', onclick: () => openProof(pact) }, 'View proof'));
+  }
   if (pact.status === 'approved' && state.config?.demoMode) {
     actions.push(h('button', { type: 'button', class: 'secondary-button', onclick: () => openRedeem(pact) }, 'Test exact-action lock'));
   }
@@ -325,6 +328,26 @@ $('#decision-form').addEventListener('submit', async (event) => {
     await refresh();
   } catch (error) { $('#decision-error').textContent = error.message; }
   finally { submit.disabled = false; }
+});
+
+// ---------- proof receipt ----------
+const proofDialog = $('#proof-dialog');
+let proofText = '';
+async function openProof(pact) {
+  try {
+    const receipt = await api(`/api/pacts/${pact.id}/receipt`);
+    proofText = JSON.stringify(receipt, null, 2);
+    $('#proof-json').textContent = proofText;
+    $('#proof-summary').textContent = `${receipt.chain.events.length} ledger events from #${receipt.chain.fromSeq} to head #${receipt.chain.headSeq}. Raw arguments are not included.`;
+    $('#proof-copied').textContent = '';
+    proofDialog.showModal();
+  } catch (error) { toast(error.message, true); }
+}
+$('#proof-copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(proofText);
+    $('#proof-copied').textContent = 'Copied. Save it as receipt.json, then run: node scripts/verify-receipt.js receipt.json';
+  } catch { $('#proof-copied').textContent = 'Copy failed. Select the text and copy it manually.'; }
 });
 
 const redeemDialog = $('#redeem-dialog');

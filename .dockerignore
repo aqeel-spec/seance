@@ -1,0 +1,11 @@
+.env
+.git
+.scratch
+data
+node_modules
+test
+docs
+openspec
+.kiro
+*.docx
+*.md

@@ -2,13 +2,29 @@
 
 **No AI agent acts without a signed pact.**
 
-A platform engineer who lets AI agents deploy, email customers or drop tables has one safeguard today: a yes/no prompt. That prompt isn't tied to the arguments the agent finally runs, and nothing tamper-proof records who approved what. Séance fixes that. Humans sign the SHA-256 hash of the exact action. The executor can redeem that signature once, with an identical action. If any value changes, the pact breaks.
+Agents already get human approval from tools such as HumanLayer and MCP gateways ([comparison](docs/COMPARISON.md)). Séance makes that approval specific. A reviewer approves one exact action, meaning the tool, target, environment and arguments, as a SHA-256 hash. One agent can use it once. If any value changes, the pact is voided. Anyone can verify the result afterwards from a receipt, offline, without trusting the server.
+
+What is in the box:
+
+- **Gate and review page:** the approval service and the screen where a human approves or blocks.
+- **Gateway** ([docs/GATEWAY.md](docs/GATEWAY.md)): an MCP proxy that hides the real tool, so an agent cannot skip the gate.
+- **Receipts** (`scripts/verify-receipt.js`): a portable proof of one approval that verifies offline.
+- **Live agent run:** planner, release, QA and audit agents with separate keys try to misuse an approval while Séance refuses them.
 
 > **Category: Costume Contest.** The séance theme maps to real state: pacts are approvals, omens are risk levels, a *broken* pact is an argument mismatch, and the *Book of the Dead* is the hash-chained audit ledger.
 
-## Who pays and why
+## Who it is for, and what is unproven
 
-Teams that run agents with production access (platform, SRE, fintech and support ops) need provable human oversight for SOC 2 / ISO 27001 change-management controls and for EU AI Act human-oversight duties. Séance would be sold per seat for reviewers, with a hosted ledger.
+The user is a platform or security engineer who lets agents call consequential tools. Whether teams will pay for this, or want it outside their CI and change-management systems, is **unvalidated**: no customer has used it. See [docs/PRODUCT_VALIDATION.md](docs/PRODUCT_VALIDATION.md) and [docs/COMPARISON.md](docs/COMPARISON.md) for what is proven, what is not, and where competitors are ahead.
+
+## See the gateway in 60 seconds
+
+```
+npm start                          # terminal 1
+npm run demo:gateway -- --auto     # terminal 2
+```
+
+An agent speaks MCP to the gateway, which guards a demo server. A read-only call passes. A deploy of 3 replicas waits for a human, then runs once. A deploy of 30 needs its own approval and is blocked. Drop `--auto` to approve and block in the browser yourself.
 
 ## Run it (Node.js 20+, no install step)
 
@@ -83,13 +99,13 @@ If neither key variable is set, Séance runs in demo mode on loopback with share
 ## Tests
 
 ```
-npm test                # 78 domain, HTTP, MCP and orchestrator tests
+npm test                # 91 domain, HTTP, MCP, orchestrator, gateway and receipt tests
 npm run test:browser    # real Edge/Chrome: tabs, focus, approval, SSE, ledger and a full live agent run
 ```
 
 ## Docs
 
-[API](docs/API.md) · [Live agent runs](docs/ORCHESTRATION.md) · [MCP](docs/MCP.md) · [Policy](docs/POLICY.md) · [Deploy](docs/DEPLOY.md) · [Code review and fixes](docs/REVIEW.md)
+[Gateway](docs/GATEWAY.md) · [Comparison](docs/COMPARISON.md) · [Self-audit](docs/SELF_AUDIT.md) · [API](docs/API.md) · [Live agent runs](docs/ORCHESTRATION.md) · [MCP](docs/MCP.md) · [Policy](docs/POLICY.md) · [Deploy](docs/DEPLOY.md) · [Code review and fixes](docs/REVIEW.md)
 
 ## Repository map
 

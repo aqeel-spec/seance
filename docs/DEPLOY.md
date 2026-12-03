@@ -262,3 +262,16 @@ fly ssh sftp get /data/seance.json ./seance-backup.json
 - HTTPS in front.
 - Regular backups of the data file, each checked with `npm run verify-ledger`, plus a stored `headHash` and `length`.
 - MCP clients and SDK users configured with their own agent key and the HTTPS `SEANCE_URL`.
+
+## Container image
+
+The repository root has a `Dockerfile` (Node 22 Alpine, no dependencies, runs as the `node` user). It was built and checked locally: health, approve, redeem, replay refusal, receipt and ledger all worked against the running container. No hosting platform has been tried.
+
+```
+docker build -t seance .
+docker run -p 6660:6660 seance                  # public demo: demo keys, anyone can approve
+docker run -p 6660:6660 -v seance-data:/data \
+  -e SEANCE_AGENT_KEYS=... -e SEANCE_REVIEWER_KEYS=... seance   # real keys; see above
+```
+
+The image sets `HOST=0.0.0.0`, so demo mode is reachable from outside. That is right for a public demo and wrong for real actions, because the demo reviewer key is published. State at `/data` is lost unless a volume is mounted.

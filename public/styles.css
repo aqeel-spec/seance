@@ -571,3 +571,6 @@ option:disabled { color: var(--subtle); }
   .run-options { grid-template-columns: 1fr; }
   .run-options label.check { padding-bottom: 0; }
 }
+
+.proof-json { max-height: 46vh; overflow: auto; font-size: .66rem; }
+#proof-dialog { width: min(720px, calc(100vw - 28px)); }

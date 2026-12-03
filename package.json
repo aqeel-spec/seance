@@ -19,6 +19,9 @@
     "test": "node --test test/*.test.js",
     "test:browser": "node scripts/browser-smoke.js",
     "demo:live": "node --env-file=.env scripts/live-walkthrough.js",
+    "demo:gateway": "node --env-file=.env scripts/gateway-demo.js",
+    "gateway": "node --env-file=.env src/gateway.js",
+    "verify-receipt": "node scripts/verify-receipt.js",
     "verify-ledger": "node scripts/verify-ledger.js",
     "example:deploy": "node examples/guarded-deploy.js"
   }

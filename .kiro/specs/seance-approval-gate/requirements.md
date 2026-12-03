@@ -144,6 +144,32 @@ Scenarios: #[[file:openspec/specs/live-agent-runs/spec.md]]
 6. IF Séance accepts an attempt it should refuse THEN the run SHALL fail with a security failure.
 7. Only one run SHALL be active at a time; starting and cancelling SHALL require a reviewer key.
 
+### Requirement 10: Enforcing gateway
+
+**User story:** As a platform engineer, I want the agent to reach my real MCP server only through the gate, so that skipping the approval request is not possible.
+
+Scenarios: #[[file:openspec/specs/gateway/spec.md]]
+
+#### Acceptance criteria
+
+1. The gateway SHALL proxy a stdio MCP server and gate every `tools/call` on an approved, redeemed pact for the exact tool, target, environment and arguments.
+2. The gateway SHALL forward a message rebuilt from the approved values, never the raw line.
+3. IF the gate is unreachable, the pact is not approved, or the arguments cannot be hashed exactly THEN the call SHALL be blocked and report that nothing was executed.
+4. An identical retry after a timeout SHALL reuse the same pact.
+5. The upstream process SHALL NOT inherit Séance, Bedrock, Agent Force or OpenAI credentials.
+
+### Requirement 11: Portable receipts
+
+**User story:** As an auditor, I want a proof of one approval that I can check without trusting the server, so that I can rely on it after the fact.
+
+Scenarios: #[[file:openspec/specs/receipts/spec.md]]
+
+#### Acceptance criteria
+
+1. `GET /api/pacts/:id/receipt` SHALL return the pact summary and the ledger slice to the head, without raw arguments.
+2. `scripts/verify-receipt.js` SHALL verify chain integrity, signatures, sealing and single redemption offline, and SHALL optionally check a supplied action and a pinned head hash.
+3. The UI SHALL offer "View proof" on pacts that are approved, redeemed, broken or rejected.
+
 ### Non-functional requirements
 
 - **Zero dependencies:** Node.js 20+ standard library only, so `node src/server.js` works after cloning.

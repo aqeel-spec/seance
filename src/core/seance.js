@@ -236,6 +236,40 @@ export class Seance {
     return clone(pact);
   }
 
+  // A portable proof for one pact: the pact's summary (without raw args) plus the contiguous
+  // ledger slice from its first event to the current head. Verify it offline with
+  // scripts/verify-receipt.js. Raw arguments stay out; the holder proves them via the action hash.
+  receipt(id) {
+    this.sweepExpired();
+    const pact = this.#find(id);
+    const first = this.#ledger.findIndex((e) => e.pactId === id);
+    if (first < 0) throw new GateError(404, 'not_found', `No ledger events for ${id}`);
+    const slice = this.#ledger.slice(first);
+    const head = slice[slice.length - 1];
+    return clone({
+      version: 1,
+      kind: 'seance-pact-receipt',
+      generatedAt: this.clock().toISOString(),
+      note: 'Raw arguments are not included. Prove an action with: node scripts/verify-receipt.js receipt.json --action action.json',
+      pact: {
+        id: pact.id,
+        tool: pact.tool,
+        target: pact.target,
+        environment: pact.environment,
+        risk: pact.risk,
+        riskReasons: pact.riskReasons,
+        status: pact.status,
+        actionHash: pact.actionHash,
+        requestedBy: pact.requestedBy,
+        approvalsRequired: pact.approvalsRequired,
+        approvals: pact.approvals.map(({ reviewer, at }) => ({ reviewer, at })),
+        createdAt: pact.createdAt,
+        redeemedAt: pact.redeemedAt ?? null,
+      },
+      chain: { fromSeq: slice[0].seq, anchorPrevHash: slice[0].prevHash, headSeq: head.seq, headHash: head.hash, events: slice },
+    });
+  }
+
   ledger({ limit = 100, offset = 0 } = {}) {
     this.sweepExpired();
     const all = this.#ledger;

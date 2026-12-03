@@ -303,12 +303,16 @@ async function route(req, res, url) {
     }
   }
 
-  const pactMatch = pathname.match(/^\/api\/pacts\/(pact_[0-9a-f-]{36})(\/decision|\/redeem)?$/);
+  const pactMatch = pathname.match(/^\/api\/pacts\/(pact_[0-9a-f-]{36})(\/decision|\/redeem|\/receipt)?$/);
   if (pactMatch) {
     const [, id, action] = pactMatch;
     if (!action && method === 'GET') {
       anyRole(req);
       return send(res, 200, { pact: seance.getPact(id) });
+    }
+    if (action === '/receipt' && method === 'GET') {
+      anyRole(req);
+      return send(res, 200, seance.receipt(id));
     }
     if (action === '/decision' && method === 'POST') {
       const body = await readJson(req);

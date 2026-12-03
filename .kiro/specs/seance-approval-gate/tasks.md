@@ -66,6 +66,13 @@
   - [x] UI tab with timeline, provider/engine badges, human callout and artifact card
   - [x] 10 orchestrator tests and a browser run approved through the UI
   - _Requirements: 9.1–9.7_
+- [x] 12d. Enforcing gateway (`src/gateway.js`, `examples/demo-upstream-mcp.js`, `scripts/gateway-demo.js`, `docs/GATEWAY.md`)
+  - [x] 9 tests: passthrough, policy-allowed reads, hold-until-approval, changed args need a new approval, slow-human retry reuses the pact, single use, fail closed, unhashable values, bad config
+  - _Requirements: 10.1–10.5_
+- [x] 12e. Portable receipts (`Seance.receipt`, `GET /api/pacts/:id/receipt`, `scripts/verify-receipt.js`, "View proof" dialog)
+  - [x] 4 tests: no raw args, offline verification incl. `--action` and `--head`, tamper detection, voided-pact proof
+  - _Requirements: 11.1–11.3_
+- [x] 12f. Honest positioning: `docs/COMPARISON.md`, README and write-up no longer claim novelty
 - [ ] 12b. Verify a live Bedrock run end to end (the current BEDROCK_API_KEY is expired)
 - [ ] 12c. Verify the Agent Force engine against a running Agent Force instance
 - [ ] 13. Per-environment policies and Slack/Teams approval buttons

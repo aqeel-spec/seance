@@ -150,6 +150,11 @@ try {
   await waitFor(() => cdp.evaluate("document.querySelectorAll('#ledger-rows tr').length >= 9"), 'Ledger did not render new approval events');
   console.log('✓ audit ledger rendered the browser decision');
 
+  await cdp.evaluate("document.querySelector('#list-sealed .proof').click()");
+  await waitFor(() => cdp.evaluate("document.querySelector('#proof-dialog').open && document.querySelector('#proof-json').textContent.includes('seance-pact-receipt')"), 'Proof receipt did not open');
+  await cdp.evaluate("document.querySelector('#proof-dialog').close()");
+  console.log('✓ proof receipt opened from a pact card');
+
   // Full live agent run, approved by a human through the UI.
   const approveRunPact = async (reviewer) => {
     await cdp.evaluate(`document.querySelector('#reviewer-name').value=${JSON.stringify(reviewer)};document.querySelector('#reviewer-name').dispatchEvent(new Event('input'))`);
