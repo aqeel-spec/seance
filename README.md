@@ -65,6 +65,12 @@ The safe template `docs/mcp.example.json` uses `node --env-file=.env`, so no rea
 | `SEANCE_POLICY_FILE` | `config/policy.json` | Risk rules |
 | `SEANCE_MAX_PACTS` | 1000 | Maximum open pacts |
 | `SEANCE_WRITE_LIMIT` | 60 | Writes per IP per minute |
+| `AGENT_FORCE_API_URL` | `http://127.0.0.1:8000` | Future live-demo adapter endpoint |
+| `AGENT_FORCE_ACCESS_TOKEN` | unset | Future short-lived, demo-project-scoped bearer token |
+| `AGENT_FORCE_PROJECT_ID` | unset | Future demo project identifier |
+| `DEMO_ADAPTER_ENABLED` | `false` | Keeps the unimplemented adapter disabled |
+
+Agent Force owns its Bedrock/OpenAI provider credentials. Do not duplicate model-provider keys in Séance. The Agent Force variables above are placeholders until the enforced demo adapter is implemented.
 
 If neither key variable is set, Séance runs in demo mode on loopback with shared, published keys, and it says so in the UI, the startup log and `/api/config`. Setting only one of the two variables, short keys (under 16 characters), or a key reused across identities stops the server at startup. So does a tampered ledger.
 

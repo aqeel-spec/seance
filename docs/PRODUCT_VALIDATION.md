@@ -119,3 +119,49 @@ Before commercial expansion:
 3. Ask whether they would place a new gate in the credential or tool path.
 4. Secure one design partner for one protected adapter.
 5. Measure prevented bypass, review latency and audit usefulness.
+
+## Estimated Kiroween judging weight
+
+The published guide names three judging criteria but does not state numeric percentages. The estimate below treats them equally. It is an internal readiness score, not an official judge score.
+
+| Official criterion | Current score | Weight used | Weighted contribution | Why |
+| --- | ---: | ---: | ---: | --- |
+| Potential Value | 3.5/5 (70%) | 33.3% | 23.3/33.3 | Specific security user and clear pain, but no design partner and no enforced downstream tool yet |
+| Implementation | 4.6/5 (92%) | 33.3% | 30.7/33.3 | Real specs, steering, hooks, MCP, SDK, tests and browser proof; final vibe narrative and public MCP demo still need recording |
+| Quality and Design | 4.4/5 (88%) | 33.3% | 29.3/33.3 | Polished command-center UI and tested flows; no public deployment URL or fresh-browser public verification yet |
+| **Estimated judging readiness** |  |  | **83.3/100** | Strong technical submission, held back by external proof and submission assets |
+
+Submission completeness is a separate risk: the public repository and `.kiro` evidence exist, but a deployed URL, three-minute video and completed write-up are still required. Missing these can outweigh the quality score.
+
+With the enforced Agent Force demo adapter, public URL, final video and evidence-based write-up, the plausible target is 92–94/100. Do not claim that target until the adapter and public deployment are verified.
+
+### Category weight
+
+- **Current strongest category:** Costume Contest, because the visual theme maps to real authorization states and the UI is polished.
+- **After the Agent Force adapter:** Frankenstein becomes the stronger technical story because role-routed AI models, LangGraph, MCP, exact-action authorization and a hash-chained ledger are combined into one demonstrable workflow.
+- Choose one category based on the final submitted demo; do not describe the same build as two categories in the opening statement.
+
+## Credential boundary for the live demo
+
+### Credentials stored in this repository's ignored `.env`
+
+| Variable | Required now | Purpose |
+| --- | --- | --- |
+| `SEANCE_AGENT_KEYS` | Yes for secure mode | Named `release-agent` and `audit-agent` keys accepted by the gate |
+| `SEANCE_REVIEWER_KEYS` | Yes for secure mode | Named human reviewer keys |
+| `SEANCE_AGENT_KEY` | Yes for MCP secure mode | The release-agent key used by the Séance MCP bridge |
+| `AGENT_FORCE_API_URL` | When adapter is built | Base URL of the existing Agent Force API |
+| `AGENT_FORCE_ACCESS_TOKEN` | When adapter is built | Short-lived bearer token scoped to the demo project |
+| `AGENT_FORCE_PROJECT_ID` | When adapter is built | Non-secret project identifier used by the demo |
+
+### Credentials that stay in Agent Force's own ignored `.env`
+
+| Variable | When needed | Purpose |
+| --- | --- | --- |
+| `BEDROCK_API_KEY` | Preferred current provider | Live role-routed model calls through Bedrock Mantle |
+| `BEDROCK_BASE_URL`, `BEDROCK_REGION` | With Bedrock | Provider endpoint and region |
+| `OPENAI_API_KEY` | Only if Agent Force selects OpenAI | Alternative live LLM provider |
+| `JWT_SECRET_KEY`, `AUTH_MFA_KEY` | Agent Force auth service | Server identity and MFA encryption, not shared with Séance |
+| Connector keys such as GitHub, Slack, SMTP or E2B | Only if that connector appears in the demo | Do not add for the safe local artifact scenario |
+
+Provider keys must not be copied into Séance. Agent Force owns model execution; Séance receives only the minimum API token necessary to observe the project and authorize its proposed action.
