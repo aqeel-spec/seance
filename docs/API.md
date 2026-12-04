@@ -58,7 +58,7 @@ Every expected failure returns the same shape:
 | `invalid_json` | 400 | The body is not valid JSON |
 | `unsupported_media_type` | 415 | `Content-Type` does not contain `application/json` |
 | `too_large` | 413 | Body larger than 64 KiB |
-| `rate_limited` | 429 | More POST requests from this IP in the current minute than `SEANCE_WRITE_LIMIT` (default 60) |
+| `rate_limited` | 429 | Exceeded `SEANCE_WRITE_LIMIT` (POST, default 60/min), `SEANCE_READ_LIMIT` (API GET, default 300/min), or SSE stream limits |
 | `not_found` | 404 | Unknown route, unknown pact id, or `/api/demo/summon` when keys are configured |
 | `capacity` | 507 | The gate already holds `SEANCE_MAX_PACTS` open (`pending` or `approved`) pacts (default 1000). Closed pacts do not count. |
 | `not_pending` | 409 | A decision was sent for a pact that is not `pending` |
@@ -264,13 +264,16 @@ What you see depends on the key:
 - Reviewer key: all pacts. If both headers are valid, the reviewer key wins.
 - Agent key: only pacts whose `requestedBy` equals the caller's agent name (after normalisation). With configured keys that is the name bound to the key. In demo mode it is the `x-seance-agent` header (default `agent`), so the filter is not a security boundary there.
 
-Query: `status` (optional), one of `pending`, `approved`, `redeemed`, `rejected`, `expired`, `broken`.
+Query: `status` (optional), one of `pending`, `approved`, `redeemed`, `rejected`, `expired`, `broken`; `limit` (optional, default 200, clamped 1–500); `offset` (optional, default 0).
 
 Response `200`:
 
 ```json
 {
   "pacts": [ { "id": "pact_...", "status": "pending", "...": "..." } ],
+  "total": 1,
+  "limit": 200,
+  "offset": 0,
   "stats": { "pending": 1, "approved": 0, "redeemed": 0, "rejected": 0, "expired": 0, "broken": 0 }
 }
 ```

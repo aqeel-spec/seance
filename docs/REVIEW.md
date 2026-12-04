@@ -8,7 +8,7 @@ Watch for: real keys leaked by `/api/config` when `SEANCE_DEMO=1` is combined wi
 
 ## Fix status (after the review)
 
-Each fixed item has a regression test tagged `(review <id>)` in `test/`. 68/68 tests pass.
+Each fixed item has a regression test tagged `(review <id>)` in `test/`. 96/96 tests pass.
 
 | Finding | Status |
 | --- | --- |
@@ -19,11 +19,11 @@ Each fixed item has a regression test tagged `(review <id>)` in `test/`. 68/68 t
 | H4 production aliases | Fixed: `prod`, `prd`, `production`, `live` matched as words |
 | H5 demo self-approval | Mitigated: demo binds to `127.0.0.1` by default. Demo keys are still public by design |
 | M1 breach diff crash | Fixed: `Object.hasOwn` in `diffPaths` |
-| M2 ledger | Partly fixed: server refuses to start on a broken ledger. Tail truncation is still undetectable without an external anchor |
+| M2 ledger | Fixed: server refuses to start on a broken or truncated ledger; `Store` writes an append-only `.anchor` head file (optionally HMAC-signed via `SEANCE_LEDGER_HMAC_KEY`) |
 | M3 key lists | Fixed: half-config, short and reused keys refuse to start |
 | M4 capacity | Fixed: only open pacts count |
-| M5 rate limiter | Open |
-| M6 no rollback on save failure | Open |
+| M5 rate limiter | Fixed: expired-window eviction instead of clearing active hits, `SEANCE_TRUST_PROXY`, GET read limit (`SEANCE_READ_LIMIT`), and `GET /api/pacts` pagination (`limit`/`offset`/`total`) |
+| M6 no rollback on save failure | Fixed: `#transact()` snapshots `store.state` and rolls back pacts and ledger if `store.save()` throws |
 | M7 display spoofing | Fixed: control/format characters rejected in `target` and `args` |
 | L1 name normalisation | Fixed: `identityKey()` collapses case, whitespace and `_ . -` |
 | L2 signer can't reject | Fixed |
@@ -32,9 +32,9 @@ Each fixed item has a regression test tagged `(review <id>)` in `test/`. 68/68 t
 | L5 413 | Fixed: body is drained and 413 delivered |
 | L6 MCP robustness | Fixed: non-object → -32600; notifications never answered. `protocolVersion` still echoed |
 | L7 MCP hint | Fixed: names `SEANCE_URL`, covers more error codes |
-| L8 SSE | Open |
+| L8 SSE | Fixed: global (`SEANCE_MAX_STREAMS`) and per-IP (`SEANCE_MAX_STREAMS_PER_IP`) connection caps plus backpressure/error cleanup |
 | L9 policy typos / pact visibility | Fixed: unknown keys and duplicate ids rejected; agents list only their own pacts |
-| L10 spec drift / SDK | Partly fixed: `ledger()` and `requestPact()` sweep expiry. SDK base path and timeout open |
+| L10 spec drift / SDK | Fixed: `ledger()`, `requestPact()`, and `verifyLedger()` sweep expiry safely; `SeanceClient` preserves base path prefixes and enforces `requestTimeoutMs` via `AbortSignal.timeout` |
 
 Method: I read every file in scope and checked the claims marked "confirmed" with a throwaway in-memory probe (`.scratch/review-probe.mjs`) and a stdin probe of `src/mcp.js`. I edited no source files. Line numbers refer to the files as they are today.
 

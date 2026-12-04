@@ -16,8 +16,13 @@ const env = process.env;
 
 const PORT = Number(env.PORT) || 6660;
 const DATA_FILE = path.resolve(env.SEANCE_DATA_FILE || path.join(root, 'data', 'seance.json'));
+const ANCHOR_FILE = env.SEANCE_LEDGER_ANCHOR_FILE ? path.resolve(env.SEANCE_LEDGER_ANCHOR_FILE) : null;
+const HMAC_KEY = env.SEANCE_LEDGER_HMAC_KEY || null;
 const POLICY_FILE = path.resolve(env.SEANCE_POLICY_FILE || path.join(root, 'config', 'policy.json'));
 const MAX_BODY_BYTES = 64 * 1024;
+const TRUST_PROXY = (env.SEANCE_TRUST_PROXY ?? 'false').toLowerCase() === 'true';
+const MAX_STREAMS = Number(env.SEANCE_MAX_STREAMS) || 100;
+const MAX_STREAMS_PER_IP = Number(env.SEANCE_MAX_STREAMS_PER_IP) || 10;
 
 // Keys: "name:key,name:key". A named key binds identity on the server.
 // Without configured keys the gate runs in demo mode with shared, published keys.
@@ -62,13 +67,43 @@ function findKey(list, provided) {
   return found;
 }
 
-// ---- live change stream (no data, only "something changed" pings) ----
-const streams = new Set();
-function broadcast() {
-  for (const res of streams) res.write(`data: {"type":"changed","at":"${new Date().toISOString()}"}\n\n`);
+function clientIp(req) {
+  if (TRUST_PROXY) {
+    const xff = req.headers['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) return xff.split(',')[0].trim();
+  }
+  return req.socket.remoteAddress || 'unknown';
 }
 
-const store = new Store(DATA_FILE);
+// ---- live change stream (no data, only "something changed" pings) ----
+const streams = new Map();
+const ipStreams = new Map();
+function dropStream(res) {
+  const ip = streams.get(res);
+  if (ip === undefined) return;
+  streams.delete(res);
+  const next = (ipStreams.get(ip) || 1) - 1;
+  if (next <= 0) ipStreams.delete(ip);
+  else ipStreams.set(ip, next);
+  if (!res.destroyed) res.destroy();
+}
+function writeStream(res, chunk) {
+  try {
+    if (res.destroyed || res.writableEnded) {
+      dropStream(res);
+      return;
+    }
+    if (!res.write(chunk)) dropStream(res);
+  } catch {
+    dropStream(res);
+  }
+}
+function broadcast() {
+  const msg = `data: {"type":"changed","at":"${new Date().toISOString()}"}\n\n`;
+  for (const res of [...streams.keys()]) writeStream(res, msg);
+}
+
+const store = new Store(DATA_FILE, { anchorFile: ANCHOR_FILE, hmacKey: HMAC_KEY });
 const policy = loadPolicy(POLICY_FILE);
 const seance = new Seance({ store, policy, onChange: broadcast, maxPacts: Number(env.SEANCE_MAX_PACTS) || 1000 });
 
@@ -100,21 +135,34 @@ const runs = new RunManager({
   onChange: broadcast,
 });
 
-// ---- tiny fixed-window rate limiter for writes ----
+// ---- fixed-window rate limiters for writes and API reads ----
 const WRITE_LIMIT_PER_MIN = Number(env.SEANCE_WRITE_LIMIT) || 60;
-const hits = new Map();
-function rateLimited(req) {
-  const ip = req.socket.remoteAddress || 'unknown';
-  const minute = Math.floor(Date.now() / 60_000);
-  const entry = hits.get(ip);
-  if (!entry || entry.minute !== minute) {
-    hits.set(ip, { minute, count: 1 });
-    if (hits.size > 10_000) hits.clear();
-    return false;
-  }
-  entry.count++;
-  return entry.count > WRITE_LIMIT_PER_MIN;
+const READ_LIMIT_PER_MIN = Number(env.SEANCE_READ_LIMIT) || 300;
+function makeLimiter(limit, maxEntries = 10_000) {
+  const hits = new Map();
+  return (ip) => {
+    const minute = Math.floor(Date.now() / 60_000);
+    const entry = hits.get(ip);
+    if (!entry || entry.minute !== minute) {
+      if (hits.size >= maxEntries) {
+        for (const [k, v] of hits) {
+          if (v.minute !== minute) hits.delete(k);
+        }
+        while (hits.size >= maxEntries) {
+          const oldest = hits.keys().next().value;
+          hits.delete(oldest);
+        }
+      }
+      hits.delete(ip);
+      hits.set(ip, { minute, count: 1 });
+      return false;
+    }
+    entry.count++;
+    return entry.count > limit;
+  };
 }
+const writeLimited = makeLimiter(WRITE_LIMIT_PER_MIN);
+const readLimited = makeLimiter(READ_LIMIT_PER_MIN);
 
 // ---- static files: explicit allowlist, no path joining with user input ----
 const STATIC = {
@@ -253,8 +301,9 @@ const DEMO_SPIRITS = [
 async function route(req, res, url) {
   const { pathname } = url;
   const method = req.method;
+  const ip = clientIp(req);
   const isWrite = method === 'POST';
-  if (isWrite && rateLimited(req)) throw new GateError(429, 'rate_limited', 'Too many write requests; slow down');
+  if (isWrite && writeLimited(ip)) throw new GateError(429, 'rate_limited', 'Too many write requests; slow down');
 
   if (method === 'GET' && pathname === '/api/health') return send(res, 200, { ok: true });
 
@@ -265,16 +314,25 @@ async function route(req, res, url) {
   }
 
   if (method === 'GET' && pathname === '/api/stream') {
+    if (streams.size >= MAX_STREAMS || (ipStreams.get(ip) || 0) >= MAX_STREAMS_PER_IP) {
+      throw new GateError(429, 'rate_limited', 'Too many open event streams');
+    }
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-store',
       Connection: 'keep-alive',
       ...SECURITY_HEADERS,
     });
-    res.write('retry: 3000\n\n');
-    streams.add(res);
-    req.on('close', () => streams.delete(res));
+    streams.set(res, ip);
+    ipStreams.set(ip, (ipStreams.get(ip) || 0) + 1);
+    req.on('close', () => dropStream(res));
+    res.on('error', () => dropStream(res));
+    writeStream(res, 'retry: 3000\n\n');
     return;
+  }
+
+  if (method === 'GET' && pathname.startsWith('/api/') && readLimited(ip)) {
+    throw new GateError(429, 'rate_limited', 'Too many read requests; slow down');
   }
 
   if (method === 'GET' && pathname === '/api/whoami') {
@@ -294,7 +352,10 @@ async function route(req, res, url) {
         const me = identityKey(agentFrom(req));
         pacts = pacts.filter((p) => identityKey(p.requestedBy) === me);
       }
-      return send(res, 200, { pacts, stats: seance.stats() });
+      const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 200, 1), 500);
+      const offset = Math.max(Number(url.searchParams.get('offset')) || 0, 0);
+      const page = pacts.slice(offset, offset + limit);
+      return send(res, 200, { pacts: page, total: pacts.length, limit, offset, stats: seance.stats() });
     }
     if (method === 'POST') {
       const agent = agentFrom(req);
@@ -397,7 +458,7 @@ const server = http.createServer(async (req, res) => {
 
 setInterval(() => seance.sweepExpired(), 15_000).unref();
 setInterval(() => {
-  for (const res of streams) res.write(': keep-alive\n\n');
+  for (const res of [...streams.keys()]) writeStream(res, ': keep-alive\n\n');
 }, 25_000).unref();
 
 // Fail closed: never serve approvals on top of a tampered ledger.

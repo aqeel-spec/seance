@@ -78,6 +78,7 @@
           <h2>AI Action Command Center</h2>
         </div>
         <div class="topbar-actions">
+          <button id="custom-action-btn" class="secondary-button" type="button" hidden>+ Custom action</button>
           <button id="summon" class="secondary-button" type="button" hidden>Load demo scenario</button>
           <button id="ledger-badge" class="ledger-badge" type="button" title="Verify the ledger hash chain">
             <span class="dot"></span><span id="ledger-badge-text">Checking audit trail…</span>
@@ -171,59 +172,80 @@
           </article>
         </section>
 
-        <section class="panel" id="panel-pending" role="tabpanel" aria-labelledby="tab-pending" tabindex="-1">
-          <div class="panel-heading">
-            <div><p class="eyebrow">Human review queue</p><h2>Understand first. Decide with confidence.</h2></div>
-            <p>Each approval is locked to one exact tool, target, environment and set of arguments.</p>
-          </div>
-          <div class="grid" id="list-pending"></div>
-        </section>
-
-        <section class="panel" id="panel-run" role="tabpanel" aria-labelledby="tab-run" tabindex="-1" hidden>
-          <div class="panel-heading">
-            <div><p class="eyebrow">Live agent run</p><h2>Watch agents ask. Watch the gate hold.</h2></div>
-            <p>Each agent uses its own key against the live gate. Every refusal in the timeline is returned by Séance itself. The only side effect is a local release-plan file.</p>
-          </div>
-          <form id="run-form" class="run-form" novalidate>
-            <label class="run-goal">Goal for the agents
-              <textarea id="run-goal" rows="2" maxlength="500">Prepare a safe canary release for checkout-demo</textarea>
-            </label>
-            <div class="run-options">
-              <label>Orchestration engine
-                <select id="run-engine"></select>
-              </label>
-              <label>Agent reasoning
-                <select id="run-provider"></select>
-              </label>
-              <label class="check"><input type="checkbox" id="run-drift" checked> Include drift test (changes replicas after approval)</label>
+        <div class="command-deck">
+          <section class="panel" id="panel-pending" role="tabpanel" aria-labelledby="tab-pending" tabindex="-1">
+            <div class="panel-heading">
+              <div><p class="eyebrow">Human review queue</p><h2>Understand first. Decide with confidence.</h2></div>
+              <p>Each approval is locked to one exact tool, target, environment and set of arguments.</p>
             </div>
-            <p id="run-config-note" class="run-note"></p>
-            <div class="run-actions">
-              <button id="run-start" type="submit">Start live run</button>
-              <button id="run-cancel" type="button" class="ghost" hidden>Cancel run</button>
+            <div class="grid" id="list-pending"></div>
+          </section>
+
+          <section class="panel" id="panel-run" role="tabpanel" aria-labelledby="tab-run" tabindex="-1">
+            <div class="panel-heading">
+              <div><p class="eyebrow">Live agent run</p><h2>Watch agents ask. Watch the gate hold.</h2></div>
+              <p>Each agent uses its own key against the live gate. Every refusal in the timeline is returned by Séance itself. The only side effect is a local release-plan file.</p>
             </div>
-            <p id="run-error" class="error" role="alert"></p>
-          </form>
-          <div id="run-view" class="run-view" aria-live="polite"></div>
-        </section>
+            <form id="run-form" class="run-form" novalidate>
+              <label class="run-goal">Goal for the agents
+                <textarea id="run-goal" rows="2" maxlength="500">Prepare a safe canary release for checkout-demo</textarea>
+              </label>
+              <div class="run-options">
+                <label>Orchestration engine
+                  <select id="run-engine"></select>
+                </label>
+                <label>Agent reasoning
+                  <select id="run-provider"></select>
+                </label>
+                <label class="check"><input type="checkbox" id="run-drift" checked> Include drift test (changes replicas after approval)</label>
+              </div>
+              <div id="custom-llm-fields" class="custom-llm" hidden>
+                <label>Provider format
+                  <select id="custom-kind">
+                    <option value="bedrock_mantle">Bedrock Mantle (OpenAI-compatible /v1)</option>
+                    <option value="openai-compatible">OpenAI-compatible (/chat/completions)</option>
+                  </select>
+                </label>
+                <label>Base URL
+                  <input id="custom-base-url" type="url" placeholder="https://bedrock-mantle.us-east-1.api.aws" value="https://bedrock-mantle.us-east-1.api.aws">
+                </label>
+                <label>Model ID
+                  <input id="custom-model" placeholder="mistral.mistral-large-3-675b-instruct" value="mistral.mistral-large-3-675b-instruct">
+                </label>
+                <label>API key
+                  <input id="custom-api-key" type="password" autocomplete="off" placeholder="Paste provider API key (used in memory only)">
+                </label>
+              </div>
+              <p id="run-config-note" class="run-note"></p>
+              <div class="run-actions">
+                <button id="run-start" type="submit">Start live run</button>
+                <button id="run-cancel" type="button" class="ghost" hidden>Cancel run</button>
+              </div>
+              <p id="run-error" class="error" role="alert"></p>
+            </form>
+            <div id="run-view" class="run-view" aria-live="polite"></div>
+          </section>
+        </div>
 
-        <section class="panel" id="panel-sealed" role="tabpanel" aria-labelledby="tab-sealed" tabindex="-1" hidden>
-          <div class="panel-heading">
-            <div><p class="eyebrow">Protected actions</p><h2>Approved intent, controlled execution.</h2></div>
-            <p>Approved actions can run once with identical arguments. Redeemed pacts can never be reused.</p>
-          </div>
-          <div class="grid" id="list-sealed"></div>
-        </section>
+        <div class="history-deck">
+          <section class="panel" id="panel-sealed" role="tabpanel" aria-labelledby="tab-sealed" tabindex="-1">
+            <div class="panel-heading">
+              <div><p class="eyebrow">Protected actions</p><h2>Approved intent, controlled execution.</h2></div>
+              <p>Approved actions can run once with identical arguments. Redeemed pacts can never be reused.</p>
+            </div>
+            <div class="grid" id="list-sealed"></div>
+          </section>
 
-        <section class="panel" id="panel-closed" role="tabpanel" aria-labelledby="tab-closed" tabindex="-1" hidden>
-          <div class="panel-heading">
-            <div><p class="eyebrow">Stopped actions</p><h2>The boundary held.</h2></div>
-            <p>These requests were rejected, expired, or changed after approval. None received silent permission.</p>
-          </div>
-          <div class="grid" id="list-closed"></div>
-        </section>
+          <section class="panel" id="panel-closed" role="tabpanel" aria-labelledby="tab-closed" tabindex="-1">
+            <div class="panel-heading">
+              <div><p class="eyebrow">Stopped actions</p><h2>The boundary held.</h2></div>
+              <p>These requests were rejected, expired, or changed after approval. None received silent permission.</p>
+            </div>
+            <div class="grid" id="list-closed"></div>
+          </section>
+        </div>
 
-        <section class="panel" id="panel-ledger" role="tabpanel" aria-labelledby="tab-ledger" tabindex="-1" hidden>
+        <section class="panel" id="panel-ledger" role="tabpanel" aria-labelledby="tab-ledger" tabindex="-1">
           <div class="panel-heading ledger-head">
             <div><p class="eyebrow">Tamper-evident proof</p><h2>Every decision leaves evidence.</h2><p>Each event commits to the one before it. Changing history breaks the chain.</p></div>
             <button id="verify" type="button">Verify audit chain</button>
@@ -237,7 +259,7 @@
           </div>
         </section>
 
-        <section class="panel how" id="panel-how" role="tabpanel" aria-labelledby="tab-how" tabindex="-1" hidden>
+        <section class="panel how" id="panel-how" role="tabpanel" aria-labelledby="tab-how" tabindex="-1">
           <div class="panel-heading"><div><p class="eyebrow">Protection model</p><h2>Five steps between intent and impact.</h2></div></div>
           <ol class="ritual">
             <li><span>01</span><div><h3>The agent asks</h3><p>The agent declares the exact tool, target, environment, arguments and reason before it acts.</p></div></li>
@@ -320,6 +342,42 @@ await seance.guard(
       <div class="actions">
         <button value="cancel" class="ghost" formnovalidate>Close</button>
         <button id="redeem-submit" value="confirm">Attempt exact execution</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="custom-action-dialog">
+    <form method="dialog" id="custom-action-form">
+      <div class="dialog-kicker">Custom agent request</div>
+      <h2>Submit any custom action to the gate</h2>
+      <p class="muted">Test how Séance classifies and binds your own tool, target, environment, and JSON arguments.</p>
+      <div class="custom-action-grid">
+        <label>Agent name
+          <input id="ca-agent" value="custom-agent" maxlength="64">
+        </label>
+        <label>Tool
+          <input id="ca-tool" value="deploy_service" maxlength="100">
+        </label>
+        <label>Target
+          <input id="ca-target" value="billing-api" maxlength="200">
+        </label>
+        <label>Environment
+          <input id="ca-env" value="production" maxlength="40">
+        </label>
+      </div>
+      <label>Arguments (JSON object)
+        <textarea id="ca-args" rows="4" spellcheck="false">{
+  "version": "2026.12.04",
+  "replicas": 2
+}</textarea>
+      </label>
+      <label>Justification
+        <input id="ca-why" value="Roll out latency patch for billing webhooks" maxlength="500">
+      </label>
+      <p id="ca-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button value="cancel" class="ghost" formnovalidate>Cancel</button>
+        <button id="ca-submit" value="confirm">Send to review queue</button>
       </div>
     </form>
   </dialog>

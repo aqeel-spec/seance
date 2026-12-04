@@ -14,6 +14,12 @@ Séance is one Node.js process (`src/server.js`) with no npm dependencies. It ne
 | `SEANCE_POLICY_FILE` | `config/policy.json` | Risk rules, see [POLICY.md](POLICY.md) |
 | `SEANCE_MAX_PACTS` | `1000` | Maximum number of open (`pending` or `approved`) pacts. Requests beyond it get `507 capacity`. Closed pacts do not count. |
 | `SEANCE_WRITE_LIMIT` | `60` | Maximum POST requests per minute per client address |
+| `SEANCE_READ_LIMIT` | `300` | Maximum authenticated API GET requests per minute per client address |
+| `SEANCE_TRUST_PROXY` | `false` | Set `true` behind a reverse proxy (Render, Fly.io) to rate-limit by `X-Forwarded-For` |
+| `SEANCE_MAX_STREAMS` | `100` | Maximum total concurrent `/api/stream` SSE connections |
+| `SEANCE_MAX_STREAMS_PER_IP` | `10` | Maximum concurrent `/api/stream` SSE connections per client address |
+| `SEANCE_LEDGER_ANCHOR_FILE` | `<dataFile>.anchor` | Append-only head-hash anchor file used to detect tail truncation |
+| `SEANCE_LEDGER_HMAC_KEY` | unset | Optional HMAC secret used to sign anchor entries |
 
 ## Configured keys
 
@@ -88,7 +94,7 @@ curl https://your-gate.example.com/api/config
 
 The server speaks plain HTTP. Keys travel in request headers, so it must sit behind TLS. Render and Fly.io both terminate HTTPS for you.
 
-The write rate limiter keys on the TCP peer address and does not read `X-Forwarded-For`. Behind a platform proxy, many clients can share one address and one limit. Raise `SEANCE_WRITE_LIMIT` if legitimate agents hit `429 rate_limited`.
+The write and read rate limiters key on the TCP peer address by default. Behind a reverse proxy such as Render or Fly.io, set `SEANCE_TRUST_PROXY=true` so `X-Forwarded-For` separates clients instead of sharing one proxy IP; raise `SEANCE_WRITE_LIMIT` or `SEANCE_READ_LIMIT` if legitimate bursts hit `429 rate_limited`.
 
 ## Data file
 
@@ -100,7 +106,7 @@ All state, pacts and the hash-chained ledger, lives in one JSON file (`SEANCE_DA
 - If the file exists but cannot be parsed, or lacks the `pacts` or `ledger` arrays, the server refuses to start. It never replaces a corrupt ledger with an empty one.
 - At startup the server verifies the ledger hash chain. If it is intact, the log shows `[seance] ledger: intact, N events`. If it is broken, the server logs `[seance] ledger BROKEN at #N: <reason>. Refusing to start.` and exits with code 1. Restore a good backup (see below) or investigate before starting again.
 - Editing the file while the server runs has no effect, and the next change overwrites the edit.
-- Nothing is pruned, so the file grows with every pact. `SEANCE_MAX_PACTS` limits only open pacts; when that many are `pending` or `approved`, new requests fail with `507 capacity` until some are decided, redeemed or expire. To start over, stop the server, archive the file, and start again with no file. This starts a new ledger.
+- Nothing is pruned, so the file grows with every pact. `SEANCE_MAX_PACTS` limits only open pacts; when that many are `pending` or `approved`, new requests fail with `507 capacity` until some are decided, redeemed or expire. To start over, stop the server, archive both the data file and its `.anchor` file, and start again with neither present. This starts a new ledger.
 
 On a hosting platform, put the file on a persistent disk. Without one, every deploy or restart loses all pacts and the ledger.
 

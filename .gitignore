@@ -4,4 +4,6 @@ data/
 .scratch/
 .env
 .env.demo
+recordings/
+Kiroween Hackathon Criteria and Guidance.md
 # Keep the .kiro directory committed: judges need specs, hooks and steering.

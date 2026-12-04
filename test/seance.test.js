@@ -5,6 +5,7 @@ import path from 'node:path';
 import { Store } from '../src/core/store.js';
 import { loadPolicy } from '../src/core/policy.js';
 import { Seance } from '../src/core/seance.js';
+import { SeanceClient } from '../src/client.js';
 import { POLICY_FILE, DEPLOY, tempDir, removeDir } from './helpers/harness.js';
 
 const MINUTE = 60_000;
@@ -305,4 +306,49 @@ test('unsafe integers and invisible characters are refused (review L3, M7)', () 
   assert.throws(() => gate.requestPact(zw, 'kiro-agent'), gateError(400, 'invalid_input'));
   const multiline = { ...structuredClone(DEPLOY), args: { body: 'line1\nline2\ttab' } };
   assert.doesNotThrow(() => gate.requestPact(multiline, 'kiro-agent'));
+});
+
+test('in-memory state rolls back if store.save() fails (review M6)', () => {
+  const store = new Store(file);
+  const g = new Seance({ store, policy, clock: () => new Date(now), onChange: () => changes++ });
+  const pact = g.requestPact(structuredClone(DEPLOY), 'kiro-agent');
+  const eventsBeforeApprove = g.ledger({ limit: 500 }).total;
+  const changesBefore = changes;
+
+  const realSave = store.save.bind(store);
+  store.save = () => { throw new Error('disk full'); };
+  assert.throws(() => g.decide(pact.id, { decision: 'approve', reviewer: 'Gomez' }), /disk full/);
+  assert.equal(g.getPact(pact.id).status, 'pending');
+  assert.equal(g.getPact(pact.id).approvals.length, 0);
+  assert.equal(g.ledger({ limit: 500 }).total, eventsBeforeApprove);
+  assert.equal(changes, changesBefore);
+
+  // Retrying after disk recovers succeeds without duplicate_reviewer.
+  store.save = realSave;
+  const approved = g.decide(pact.id, { decision: 'approve', reviewer: 'Gomez' });
+  assert.equal(approved.status, 'approved');
+
+  // Same rollback protection during redeem.
+  store.save = () => { throw new Error('EPERM'); };
+  assert.throws(() => g.redeem(pact.id, action(DEPLOY), 'kiro-agent'), /EPERM/);
+  assert.equal(g.getPact(pact.id).status, 'approved');
+  store.save = realSave;
+  assert.equal(g.redeem(pact.id, action(DEPLOY), 'kiro-agent').status, 'redeemed');
+});
+
+test('SeanceClient preserves baseUrl path prefix and sets a timeout signal (review L10)', async () => {
+  const seen = [];
+  const client = new SeanceClient({
+    baseUrl: 'https://example.com/seance',
+    agentKey: 'k1',
+    agentName: 'kiro-agent',
+    requestTimeoutMs: 5000,
+    fetchImpl: async (url, init) => {
+      seen.push({ url: String(url), hasSignal: Boolean(init.signal) });
+      return new Response(JSON.stringify({ ok: true, length: 0, headHash: '0'.repeat(64) }), { status: 200 });
+    },
+  });
+  await client.verifyLedger();
+  assert.equal(seen[0].url, 'https://example.com/seance/api/ledger/verify');
+  assert.equal(seen[0].hasSignal, true);
 });

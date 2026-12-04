@@ -27,16 +27,22 @@ const deepFreeze = (v) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class SeanceClient {
-  constructor({ baseUrl = 'http://localhost:6660', agentKey, agentName = 'agent', fetchImpl = globalThis.fetch } = {}) {
+  constructor({ baseUrl = 'http://localhost:6660', agentKey, agentName = 'agent', fetchImpl = globalThis.fetch, requestTimeoutMs = 30_000 } = {}) {
     if (!agentKey) throw new Error('SeanceClient needs an agentKey');
     this.baseUrl = baseUrl;
     this.agentKey = agentKey;
     this.agentName = agentName;
     this.fetch = fetchImpl;
+    this.requestTimeoutMs = requestTimeoutMs;
   }
 
   async #call(method, path, body) {
-    const res = await this.fetch(new URL(path, this.baseUrl), {
+    const base = this.baseUrl.endsWith('/') ? this.baseUrl : `${this.baseUrl}/`;
+    const url = new URL(path.replace(/^\/+/, ''), base);
+    const signal = this.requestTimeoutMs > 0 && typeof AbortSignal?.timeout === 'function'
+      ? AbortSignal.timeout(this.requestTimeoutMs)
+      : undefined;
+    const res = await this.fetch(url, {
       method,
       headers: {
         'content-type': 'application/json',
@@ -44,6 +50,7 @@ export class SeanceClient {
         'x-seance-agent': this.agentName,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     });
     const text = await res.text();
     let data = null;

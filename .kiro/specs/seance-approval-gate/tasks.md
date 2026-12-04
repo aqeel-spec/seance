@@ -54,10 +54,10 @@
   - `scripts/browser-smoke.js` drives real Edge/Chrome UI interactions over CDP with no dependencies
   - Covers demo requests, every sidebar focus/scroll target, browser approval, SSE count updates and audit-ledger rendering
 
-- [x] 11. Committed automated tests (`npm test`, 68 tests) covering the acceptance criteria and review regressions
+- [x] 11. Committed automated tests (`npm test`, 96 tests) covering the acceptance criteria and review regressions
 - [x] 11a. Code review (`docs/REVIEW.md`) and fixes for C1, H1–H4, M1, M3, M4, M7 and most low findings
-- [ ] 11b. Remaining review items: M5 rate limiter, M6 save rollback, L8 SSE caps, external ledger anchor
-- [ ] 12. Deploy a public demo instance (Render / Fly / Railway) and record the URL in README
+- [x] 11b. Remaining review items: M2 external ledger anchor, M5 rate limiter & pagination, M6 save rollback, L8 SSE caps, L10 SDK base path & timeout
+- [ ] 12. Deploy a public demo instance (`render.yaml` ready; host deployment pending account sign-in) and record the URL in README
 - [x] 12a. Live agent runs (`src/orchestrator/`, `docs/ORCHESTRATION.md`)
   - [x] Built-in orchestrator with planner, release, QA and audit agents using separate keys over HTTP
   - [x] Providers: scripted (no LLM), Bedrock Mantle, OpenAI-compatible; no silent fallback
@@ -73,7 +73,7 @@
   - [x] 4 tests: no raw args, offline verification incl. `--action` and `--head`, tamper detection, voided-pact proof
   - _Requirements: 11.1–11.3_
 - [x] 12f. Honest positioning: `docs/COMPARISON.md`, README and write-up no longer claim novelty
-- [ ] 12b. Verify a live Bedrock run end to end (the current BEDROCK_API_KEY is expired)
+- [x] 12b. Verify a live Bedrock run end to end (`npm run check:bedrock` + live 12-step run across Mistral, Qwen3-Coder, and DeepSeek v3.1 passed)
 - [ ] 12c. Verify the Agent Force engine against a running Agent Force instance
 - [ ] 13. Per-environment policies and Slack/Teams approval buttons
 - [ ] 14. SQLite / Postgres store behind the `Store` interface

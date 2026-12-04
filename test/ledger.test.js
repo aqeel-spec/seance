@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendEvent, verifyLedger, eventHash, GENESIS_HASH } from '../src/core/ledger.js';
+import { appendEvent, verifyLedger, eventHash, anchorSignature, GENESIS_HASH } from '../src/core/ledger.js';
 
 const at = new Date('2026-10-31T00:00:00.000Z');
 
@@ -61,4 +61,22 @@ test('verifyLedger detects a sequence gap when an event is deleted', () => {
   assert.equal(r.ok, false);
   assert.equal(r.brokenAt, 2);
   assert.equal(r.reason, 'Sequence gap: expected #2, found #3');
+});
+
+test('verifyLedger detects tail truncation and HMAC mismatch against an anchor (review M2)', () => {
+  const full = sample(4);
+  const head = full[3];
+  const hmacKey = 'anchor-secret-key';
+  const anchor = { seq: head.seq, headHash: head.hash, hmac: anchorSignature(head.seq, head.hash, hmacKey) };
+
+  assert.equal(verifyLedger(full, anchor, { hmacKey }).ok, true);
+
+  const truncated = full.slice(0, 2);
+  const r = verifyLedger(truncated, anchor, { hmacKey });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /truncated/i);
+
+  const badHmac = verifyLedger(full, { ...anchor, hmac: '0'.repeat(64) }, { hmacKey });
+  assert.equal(badHmac.ok, false);
+  assert.match(badHmac.reason, /HMAC/);
 });

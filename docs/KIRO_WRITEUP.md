@@ -14,29 +14,32 @@ What is proven and what is not: every property above is tested (`npm test`, `npm
 
 ## How we used Kiro
 
-> Fill in your own screenshots and timings. Everything below is in the repo.
-
 ### Spec-driven development
-`.kiro/specs/seance-approval-gate/` has 8 requirements written as EARS acceptance criteria, a design with a decision table (for example, "highest risk wins" over "first match wins", and "mismatch breaks the pact" over "reject and keep usable"), and a task list that traces back to the criteria. `requirements.md` pulls in the OpenSpec scenario files through `#[[file:openspec/specs/...]]`, so a single behaviour contract drives both Kiro and reviewers.
+`.kiro/specs/seance-approval-gate/` holds 11 requirements written as EARS acceptance criteria (`requirements.md`), a design with explicit trade-off tables (`design.md` — for example, "highest risk wins" over "first match wins", and "argument mismatch breaks the pact permanently" over "reject and keep usable"), and a tracked `tasks.md` linking each implementation piece to its criteria. `requirements.md` pulls in the OpenSpec scenario files (`openspec/specs/`) so a single behavioural contract drives both code and verification tests (`test/*.test.js`).
 
 ### Steering
-- `product.md` keeps Kiro from adding features that weaken the binding, such as "approve all".
-- `tech.md` covers zero dependencies, the stable error codes, and a rule that only the `Seance` class mutates state.
-- `security.md` requires `textContent` rendering, no raw args in the ledger, and fail-closed behaviour. It also tells Kiro to get a pact before destructive commands.
-- `ui.md` is a `fileMatch` steering file that loads only for `public/**` and carries the palette and omen vocabulary.
+- `product.md` keeps every change aligned with the exact-action promise ("no agent acts without a signed pact, and a pact covers one exact action, once") and blocks features like "approve all" that weaken the SHA-256 binding.
+- `tech.md` enforces zero npm dependencies (Node.js 20+ standard library only), stable snake_case `GateError` codes, and the rule that only `Seance` (`src/core/seance.js`) mutates pact state.
+- `security.md` mandates `textContent`-only DOM rendering, no raw arguments in the audit ledger, strict CSP (`script-src 'self'`), fail-closed startup on invalid policy or broken/truncated ledgers, and self-governance before destructive shell commands.
+- `ui.md` uses `fileMatch` (`public/**`) to keep the spooky-yet-functional command-center palette and omen vocabulary (`Whisper`, `Murmur`, `Howl`, `Banshee`) isolated to frontend files.
 
 ### Agent hooks
-- **Syntax check on save** (`PostFileSave`, `\.(js|json)$`) runs `npm run lint`, which checks every JS file and compiles the risk policy.
-- **Ledger integrity on stop** (`Stop`) runs `node scripts/verify-ledger.js --hook`. If a change corrupted the chain, it exits 1 and keeps Kiro working.
-- **Pact before risky shell commands** (`PreToolUse` on shell and delete tools) makes Kiro govern itself with Séance.
+- **Syntax check on save** (`.kiro/hooks/syntax-check-on-save.json`, `PostFileSave` on `\.(js|json)$`) runs `npm run lint --silent`, checking every JS file and compiling `config/policy.json` automatically on every edit.
+- **Ledger integrity on stop** (`.kiro/hooks/ledger-integrity-on-stop.json`, `Stop`) runs `node scripts/verify-ledger.js --hook` at the end of every agent turn and exits 1 if any change corrupted or truncated the hash-chained ledger.
+- **Pact before risky shell commands** (`.kiro/hooks/pact-before-risky-shell.json`, `PreToolUse` on `execute_pwsh|control_pwsh_process|delete_file`) instructs the coding agent to request and redeem a Séance pact over MCP before deleting files, force-pushing, or deploying.
 
 ### MCP
-Two MCP servers ship in the repo. `src/gateway.js` proxies any stdio MCP server and holds every `tools/call` for an approval of its exact arguments; the upstream process never receives Séance or provider credentials. `src/mcp.js` is the lighter option that gives an agent the pact tools.
+Two MCP servers ship in the repository:
+1. `src/gateway.js` proxies any stdio MCP server (`examples/demo-upstream-mcp.js` in the demo), lets read-only calls pass by policy, holds consequential `tools/call` requests until a human approves the exact `{tool, target, environment, args}` payload, rebuilds the forwarded request from the approved values, and blocks modified arguments (such as `replicas: 3` → `30`) without ever exposing Séance or provider credentials to the upstream tool server.
+2. `src/mcp.js` exposes five tools (`seance_request_pact`, `seance_wait_for_pact`, `seance_redeem_pact`, `seance_pact_status`, `seance_verify_ledger`) directly to Kiro via `.kiro/settings/mcp.json`.
 
-`src/mcp.js` exposes Séance to Kiro as five tools. Kiro can then ask a human before acting, wait, and redeem with the identical command. A confirmation prompt can't do this: the approval is bound to the arguments, it's single use, and it's audited. _Add a real example from your session of Kiro requesting a pact over MCP._
+Concrete MCP call flow (`docs/RECORDING.md` & `test/mcp.test.js`):
+1. Kiro calls `seance_request_pact` with `tool: "deploy_demo_release"`, `target: "kiro-demo"`, `environment: "demo"`, `args: {"version":"v1","replicas":3}`, and a justification.
+2. Séance returns `{ id, status: "pending", risk: "high", approvals: "0/1", actionHash }` and surfaces the request in the Reviewer UI at `http://127.0.0.1:6661`.
+3. A human clicks **Approve exact action** in the browser; Kiro then calls `seance_redeem_pact` with identical arguments and receives `{ status: "redeemed", mayProceed: true }`, whereas any changed argument returns an MCP `isError` with `pact_broken` and the exact field diff.
 
-### Vibe coding
-_Add the conversation you found most effective and the most impressive generation._
+### Iterative review and hardening workflow
+We paired spec-first generation with an adversarial self-audit (`docs/REVIEW.md`) that probed the codebase for security bypasses and documented 23 concrete findings (C1, H1–H5, M1–M7, L1–L10). Fixing them turned every finding into a named regression test across `test/` — from fail-safe unknown-tool defaults (`H1`), camelCase/separator policy normalisation (`H3`), and Unicode bidi/zero-width spoofing guards (`M7`), to atomic state rollback on disk write failure (`M6`), append-only ledger head anchors against tail truncation (`M2`), rate-limit window eviction and pagination (`M5`), and SSE connection caps (`L8`). Together those brought the zero-dependency test suite to 96 automated tests plus a real Edge/Chrome DevTools smoke test (`scripts/browser-smoke.js`).
 
 ## Demo video outline (3 min)
 1. **0:00–0:20.** "Your agent asked to deploy 3 replicas. It deployed 30. Who approved that?"

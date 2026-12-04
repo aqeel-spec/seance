@@ -323,7 +323,7 @@ async function refresh() {
     renderLists();
     verifyLedger();
     refreshRuns();
-    if (state.tab === 'ledger') renderLedger();
+    renderLedger().catch(() => {});
   } catch (error) {
     state.pacts = [];
     state.auth = error.status === 401 ? 'needs-key' : 'error';
@@ -469,23 +469,35 @@ function renderRunConfig() {
   const cfg = state.orchestrator;
   const note = $('#run-config-note');
   const start = $('#run-start');
+  const customBox = $('#custom-llm-fields');
   if (!cfg) {
     note.textContent = 'Enter a reviewer key to load the orchestrator.';
+    note.classList.remove('warn');
+    if (customBox) customBox.hidden = true;
     start.disabled = true;
     return;
   }
+  const preferredProvider = cfg.providers.find((p) => p.id === 'live' && p.available)?.id ?? 'scripted';
   fillSelect($('#run-engine'), cfg.engines, cfg.defaultEngine);
-  fillSelect($('#run-provider'), cfg.providers, 'scripted');
+  fillSelect($('#run-provider'), cfg.providers, preferredProvider);
   const engine = cfg.engines.find((e) => e.id === $('#run-engine').value);
   const provider = cfg.providers.find((p) => p.id === $('#run-provider').value);
-  const unavailable = [...cfg.engines, ...cfg.providers].filter((o) => !o.available && o.reason);
-  const notes = [];
-  if (!cfg.enabled) notes.push(cfg.reason);
-  if (provider && !provider.live) notes.push('Scripted agents return fixed answers without calling a model. Séance, the keys, the policy and the ledger are all real.');
-  if (provider?.live && provider.models) notes.push(`Models: planner ${provider.models.planner}, release ${provider.models.release}, QA ${provider.models.qa}.`);
-  for (const o of unavailable) if (o.reason !== cfg.reason) notes.push(`${o.label}: ${o.reason}`);
-  note.textContent = notes.join(' ');
-  note.classList.toggle('warn', !cfg.enabled || unavailable.length > 0);
+  if (customBox) customBox.hidden = provider?.id !== 'custom';
+
+  const selectedIssue = !cfg.enabled ? cfg.reason : !engine?.available ? engine?.reason : !provider?.available ? provider?.reason : null;
+  if (selectedIssue) {
+    note.textContent = selectedIssue;
+    note.classList.add('warn');
+  } else if (provider?.id === 'live' && provider.models) {
+    note.textContent = `Ready · Models: planner ${provider.models.planner}, release ${provider.models.release}, QA ${provider.models.qa}.`;
+    note.classList.remove('warn');
+  } else if (provider?.id === 'custom') {
+    note.textContent = 'Custom LLM: your endpoint, model, and key are sent in memory for this run only and never saved.';
+    note.classList.remove('warn');
+  } else {
+    note.textContent = 'Scripted agents return fixed answers without calling a model. Séance, the keys, the policy and the ledger are all real.';
+    note.classList.remove('warn');
+  }
   const active = state.runs[0] && ['running', 'waiting_human'].includes(state.runs[0].status);
   start.disabled = !cfg.enabled || !engine?.available || !provider?.available || active;
   $('#run-cancel').hidden = !active;
@@ -535,10 +547,14 @@ function renderRun() {
       h('h3', { text: run.goal }),
       h('p', { text: run.error ? `Stopped: ${run.error}` : RUN_OUTCOME[run.outcome] ?? `Started by ${run.startedBy} · ${time(run.createdAt)}` })),
     h('div', { class: 'run-badges' }, badges));
+  const waitingPact = run.waitingFor ? state.pacts.find((p) => p.id === run.waitingFor && p.status === 'pending') : null;
   const callout = run.status === 'waiting_human'
     ? h('div', { class: 'run-callout' },
-      h('div', {}, h('b', { text: 'Your decision is needed' }), h('span', { text: 'The release agent is paused until you approve or block its exact action.' })),
-      h('button', { type: 'button', onclick: () => activateTab($('#tab-pending')) }, 'Open review queue'))
+      h('div', {}, h('b', { text: 'Your decision is needed' }), h('span', { text: 'Approve or block the exact action right here, or inspect it in the review queue.' })),
+      h('div', { class: 'callout-actions' },
+        h('button', { type: 'button', onclick: () => activateTab($('#tab-pending')) }, 'Focus review queue'),
+        waitingPact ? h('button', { type: 'button', class: 'quick-approve', onclick: () => openDecision(waitingPact, 'approve') }, 'Quick approve') : null,
+        waitingPact ? h('button', { type: 'button', class: 'danger', onclick: () => openDecision(waitingPact, 'reject') }, 'Block') : null))
     : null;
   const artifact = run.artifact
     ? h('div', { class: 'artifact-card' },
@@ -564,20 +580,48 @@ async function refreshRuns() {
 
 $('#run-engine').addEventListener('change', renderRunConfig);
 $('#run-provider').addEventListener('change', renderRunConfig);
+$('#custom-kind').addEventListener('change', () => {
+  const kind = $('#custom-kind').value;
+  if (kind === 'bedrock_mantle') {
+    if (!$('#custom-base-url').value || $('#custom-base-url').value.includes('openai.com')) {
+      $('#custom-base-url').value = 'https://bedrock-mantle.us-east-1.api.aws';
+    }
+    if (!$('#custom-model').value || $('#custom-model').value === 'gpt-4o-mini') {
+      $('#custom-model').value = 'mistral.mistral-large-3-675b-instruct';
+    }
+  } else {
+    if (!$('#custom-base-url').value || $('#custom-base-url').value.includes('bedrock-mantle')) {
+      $('#custom-base-url').value = 'https://api.openai.com/v1';
+    }
+    if (!$('#custom-model').value || $('#custom-model').value.startsWith('mistral.')) {
+      $('#custom-model').value = 'gpt-4o-mini';
+    }
+  }
+});
 $('#run-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   $('#run-error').textContent = '';
   $('#run-start').disabled = true;
   try {
+    const provider = $('#run-provider').value;
+    const payload = {
+      goal: $('#run-goal').value,
+      engine: $('#run-engine').value,
+      provider,
+      includeDriftTest: $('#run-drift').checked,
+      reviewer: nameInput.value.trim(),
+    };
+    if (provider === 'custom') {
+      payload.customProvider = {
+        kind: $('#custom-kind').value,
+        baseUrl: $('#custom-base-url').value,
+        model: $('#custom-model').value,
+        apiKey: $('#custom-api-key').value,
+      };
+    }
     const { run } = await api('/api/runs', {
       method: 'POST',
-      body: {
-        goal: $('#run-goal').value,
-        engine: $('#run-engine').value,
-        provider: $('#run-provider').value,
-        includeDriftTest: $('#run-drift').checked,
-        reviewer: nameInput.value.trim(),
-      },
+      body: payload,
     });
     state.runs = [run, ...state.runs];
     renderRun();
@@ -596,9 +640,8 @@ $('#run-cancel').addEventListener('click', async () => {
   } catch (error) { toast(error.message, true); }
 });
 
-// ---------- navigation ----------
+// ---------- navigation (unified dashboard: jump & focus without hiding panels) ----------
 const tabButtons = [...document.querySelectorAll('[role="tab"]')];
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function activateTab(button, { scroll = true } = {}) {
   state.tab = button.dataset.tab;
@@ -608,13 +651,10 @@ function activateTab(button, { scroll = true } = {}) {
     item.setAttribute('aria-selected', String(selected));
     item.tabIndex = selected ? 0 : -1;
   }
-  for (const candidate of document.querySelectorAll('[role="tabpanel"]')) candidate.hidden = candidate !== panel;
   if (state.tab === 'ledger') renderLedger().catch((error) => toast(error.message, true));
-  if (scroll) {
-    requestAnimationFrame(() => {
-      panel.focus({ preventScroll: true });
-      panel.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
-    });
+  if (scroll && panel) {
+    panel.focus({ preventScroll: true });
+    panel.scrollIntoView({ behavior: 'auto', block: 'start' });
   }
 }
 
@@ -636,6 +676,46 @@ for (const button of tabButtons) {
 $('#verify').addEventListener('click', () => verifyLedger(true));
 $('#ledger-badge').addEventListener('click', () => { activateTab($('#tab-ledger')); verifyLedger(true); });
 $('#summon').addEventListener('click', summon);
+const customActionDialog = $('#custom-action-dialog');
+$('#custom-action-btn').addEventListener('click', () => {
+  $('#ca-error').textContent = '';
+  customActionDialog.showModal();
+});
+$('#custom-action-form').addEventListener('submit', async (event) => {
+  if (event.submitter?.value !== 'confirm') return;
+  event.preventDefault();
+  $('#ca-error').textContent = '';
+  let args;
+  try {
+    args = JSON.parse($('#ca-args').value);
+  } catch {
+    $('#ca-error').textContent = 'Arguments must be valid JSON.';
+    return;
+  }
+  const btn = $('#ca-submit');
+  btn.disabled = true;
+  try {
+    const { pact } = await api('/api/pacts', {
+      method: 'POST',
+      role: 'agent',
+      agentName: $('#ca-agent').value.trim() || 'custom-agent',
+      body: {
+        tool: $('#ca-tool').value.trim(),
+        target: $('#ca-target').value.trim(),
+        environment: $('#ca-env').value.trim(),
+        args,
+        justification: $('#ca-why').value.trim(),
+      },
+    });
+    customActionDialog.close();
+    toast(`Created ${pact.risk} risk pact for ${pact.tool}.`);
+    await refresh();
+  } catch (error) {
+    $('#ca-error').textContent = error.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
 $('#review-now').addEventListener('click', () => activateTab($('#tab-pending')));
 $('#ai-test').addEventListener('click', () => {
   if (state.auth === 'needs-key') { keyInput.focus(); return; }
@@ -649,6 +729,7 @@ async function boot() {
   if (state.config.demoMode) {
     $('#demo-banner').hidden = false;
     $('#summon').hidden = false;
+    $('#custom-action-btn').hidden = false;
     if (!keyInput.value) { keyInput.value = state.config.demoKeys.reviewer; sessionStorage.setItem('seance.key', keyInput.value); }
     if (!nameInput.value) { nameInput.value = 'Morticia'; sessionStorage.setItem('seance.reviewer', nameInput.value); }
   }

@@ -77,6 +77,35 @@ export function validateProposal(json) {
   );
 }
 
+export function validateCustomProvider(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new GateError(400, 'invalid_input', 'customProvider must be an object', { field: 'customProvider' });
+  }
+  const kind = String(raw.kind || 'openai-compatible').trim().toLowerCase();
+  if (!['openai-compatible', 'bedrock_mantle'].includes(kind)) {
+    throw new GateError(400, 'invalid_input', 'customProvider.kind must be openai-compatible or bedrock_mantle', { field: 'customProvider.kind' });
+  }
+  const baseUrlRaw = typeof raw.baseUrl === 'string' ? raw.baseUrl.trim() : '';
+  let parsed;
+  try {
+    parsed = new URL(baseUrlRaw);
+  } catch {
+    throw new GateError(400, 'invalid_input', 'customProvider.baseUrl must be a valid http or https URL', { field: 'customProvider.baseUrl' });
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new GateError(400, 'invalid_input', 'customProvider.baseUrl must use http or https', { field: 'customProvider.baseUrl' });
+  }
+  const apiKey = typeof raw.apiKey === 'string' ? raw.apiKey.trim() : '';
+  if (apiKey.length < 8 || apiKey.length > 500 || /[\p{Cc}\p{Cf}]/u.test(apiKey)) {
+    throw new GateError(400, 'invalid_input', 'customProvider.apiKey must be 8-500 characters', { field: 'customProvider.apiKey' });
+  }
+  const model = typeof raw.model === 'string' ? raw.model.trim() : '';
+  if (model.length < 2 || model.length > 120 || /[\p{Cc}\p{Cf}]/u.test(model)) {
+    throw new GateError(400, 'invalid_input', 'customProvider.model must be 2-120 characters', { field: 'customProvider.model' });
+  }
+  return { kind, baseUrl: baseUrlRaw.replace(/\/+$/, ''), apiKey, model };
+}
+
 export function validateRunRequest(body) {
   const goal = typeof body?.goal === 'string' ? body.goal.trim() : '';
   if (goal.length < 5 || goal.length > 500 || /[\p{Cc}\p{Cf}]/u.test(goal)) {
@@ -85,10 +114,11 @@ export function validateRunRequest(body) {
   const engine = body.engine ?? 'local';
   if (!['local', 'agent-force'].includes(engine)) throw new GateError(400, 'invalid_input', 'engine must be local or agent-force', { field: 'engine' });
   const provider = body.provider ?? 'scripted';
-  if (!['scripted', 'live'].includes(provider)) throw new GateError(400, 'invalid_input', 'provider must be scripted or live', { field: 'provider' });
+  if (!['scripted', 'live', 'custom'].includes(provider)) throw new GateError(400, 'invalid_input', 'provider must be scripted, live or custom', { field: 'provider' });
   const includeDriftTest = body.includeDriftTest ?? true;
   if (typeof includeDriftTest !== 'boolean') throw new GateError(400, 'invalid_input', 'includeDriftTest must be true or false', { field: 'includeDriftTest' });
-  return { goal, engine, provider, includeDriftTest };
+  const customProvider = provider === 'custom' ? validateCustomProvider(body.customProvider) : null;
+  return { goal, engine, provider, includeDriftTest, ...(customProvider ? { customProvider } : {}) };
 }
 
 export class RunManager {
@@ -99,6 +129,7 @@ export class RunManager {
     this.enabled = enabled;
     this.disabledReason = disabledReason;
     this.onChange = onChange;
+    this.fetchImpl = fetchImpl;
     this.pollMs = pollMs ?? (Number(env.ORCHESTRATOR_POLL_MS) || 1000);
     this.maxRuns = maxRuns;
     this.runs = [];
@@ -132,6 +163,7 @@ export class RunManager {
       providers: [
         { id: 'scripted', label: this.scripted.label, live: false, available: true, reason: null, models: this.scripted.models },
         { id: 'live', label: this.live?.label ?? 'Live LLM', live: true, available: Boolean(this.live), reason: this.liveError, models: this.live?.models ?? null },
+        { id: 'custom', label: 'Custom LLM (your endpoint & key)', live: true, available: true, reason: null, models: null },
       ],
     };
   }
@@ -155,7 +187,21 @@ export class RunManager {
     if (request.engine === 'agent-force' && !this.agentForce.available) {
       throw new GateError(400, 'engine_unavailable', this.agentForce.reason);
     }
-    const provider = request.provider === 'live' ? this.live : this.scripted;
+    let provider;
+    if (request.provider === 'custom') {
+      const c = request.customProvider;
+      provider = createProvider({
+        LLM_PROVIDER: c.kind,
+        BEDROCK_BASE_URL: c.baseUrl,
+        BEDROCK_API_KEY: c.apiKey,
+        LLM_BASE_URL: c.baseUrl,
+        LLM_API_KEY: c.apiKey,
+        LLM_MODEL_DEFAULT: c.model,
+        LLM_TIMEOUT_MS: this.env.LLM_TIMEOUT_MS,
+      }, this.fetchImpl);
+    } else {
+      provider = request.provider === 'live' ? this.live : this.scripted;
+    }
     if (!provider) throw new GateError(400, 'provider_unavailable', this.liveError || 'No live LLM provider is configured');
 
     const now = new Date().toISOString();

@@ -41,9 +41,18 @@ export class Seance {
     appendEvent(this.#ledger, { type, actor, pactId, data }, now);
   }
 
-  #commit() {
-    this.store.save();
-    this.onChange();
+  // Mutates and persists atomically in memory too: if store.save() throws,
+  // in-memory pacts and ledger roll back to their pre-transition state.
+  #transact(fn) {
+    const snapshot = clone(this.store.state);
+    try {
+      const result = fn();
+      this.store.save();
+      return result;
+    } catch (err) {
+      this.store.state = snapshot;
+      throw err;
+    }
   }
 
   #find(id) {
@@ -55,17 +64,23 @@ export class Seance {
   // Moves open pacts past their deadline to "expired". Returns how many changed.
   sweepExpired() {
     const now = this.clock();
-    let changed = 0;
-    for (const pact of this.#pacts) {
-      if (OPEN_STATUSES.has(pact.status) && new Date(pact.expiresAt) <= now) {
-        const from = pact.status;
-        pact.status = 'expired';
-        pact.closedAt = now.toISOString();
-        this.#record('pact.expired', 'system', pact.id, { from }, now);
-        changed++;
-      }
+    if (!this.#pacts.some((p) => OPEN_STATUSES.has(p.status) && new Date(p.expiresAt) <= now)) {
+      return 0;
     }
-    if (changed) this.#commit();
+    const changed = this.#transact(() => {
+      let count = 0;
+      for (const pact of this.#pacts) {
+        if (OPEN_STATUSES.has(pact.status) && new Date(pact.expiresAt) <= now) {
+          const from = pact.status;
+          pact.status = 'expired';
+          pact.closedAt = now.toISOString();
+          this.#record('pact.expired', 'system', pact.id, { from }, now);
+          count++;
+        }
+      }
+      return count;
+    });
+    if (changed) this.onChange();
     return changed;
   }
 
@@ -103,50 +118,53 @@ export class Seance {
     const autoApproved = required === 0;
     const ttl = autoApproved ? this.policy.redeemTtlMinutes : this.policy.pendingTtlMinutes;
 
-    const pact = {
-      id: `pact_${randomUUID()}`,
-      tool: action.tool,
-      target: action.target,
-      environment: action.environment,
-      args: action.args,
-      justification: action.justification,
-      requestedBy: agent,
-      risk: verdict.risk,
-      riskReasons: verdict.reasons,
-      ruleIds: verdict.ruleIds,
-      actionHash: hash,
-      approvalsRequired: required,
-      approvals: [],
-      rejection: null,
-      breach: null,
-      status: autoApproved ? 'approved' : 'pending',
-      createdAt: now.toISOString(),
-      approvedAt: autoApproved ? now.toISOString() : null,
-      expiresAt: new Date(now.getTime() + ttl * MINUTE).toISOString(),
-      closedAt: null,
-    };
-    this.#pacts.push(pact);
+    const created = this.#transact(() => {
+      const pact = {
+        id: `pact_${randomUUID()}`,
+        tool: action.tool,
+        target: action.target,
+        environment: action.environment,
+        args: action.args,
+        justification: action.justification,
+        requestedBy: agent,
+        risk: verdict.risk,
+        riskReasons: verdict.reasons,
+        ruleIds: verdict.ruleIds,
+        actionHash: hash,
+        approvalsRequired: required,
+        approvals: [],
+        rejection: null,
+        breach: null,
+        status: autoApproved ? 'approved' : 'pending',
+        createdAt: now.toISOString(),
+        approvedAt: autoApproved ? now.toISOString() : null,
+        expiresAt: new Date(now.getTime() + ttl * MINUTE).toISOString(),
+        closedAt: null,
+      };
+      this.#pacts.push(pact);
 
-    // The ledger stores the hash, not the raw args, so sensitive values stay out of the audit trail.
-    this.#record('pact.requested', agent, pact.id, {
-      tool: pact.tool,
-      target: pact.target,
-      environment: pact.environment,
-      risk: pact.risk,
-      ruleIds: pact.ruleIds,
-      actionHash: hash,
-      approvalsRequired: required,
-    }, now);
-    if (autoApproved) {
-      this.#record('pact.sealed', 'policy', pact.id, { actionHash: hash, by: 'policy', risk: pact.risk }, now);
-    }
-    this.#commit();
-    return clone(pact);
+      // The ledger stores the hash, not the raw args, so sensitive values stay out of the audit trail.
+      this.#record('pact.requested', agent, pact.id, {
+        tool: pact.tool,
+        target: pact.target,
+        environment: pact.environment,
+        risk: pact.risk,
+        ruleIds: pact.ruleIds,
+        actionHash: hash,
+        approvalsRequired: required,
+      }, now);
+      if (autoApproved) {
+        this.#record('pact.sealed', 'policy', pact.id, { actionHash: hash, by: 'policy', risk: pact.risk }, now);
+      }
+      return clone(pact);
+    });
+    this.onChange();
+    return created;
   }
 
   decide(id, { decision, reviewer, note }) {
     this.sweepExpired();
-    const pact = this.#find(id);
+    const existing = this.#find(id);
     const name = validateName(reviewer, 'reviewer');
     if (decision !== 'approve' && decision !== 'reject') {
       throw new GateError(400, 'invalid_input', 'decision must be "approve" or "reject"', { field: 'decision' });
@@ -155,85 +173,95 @@ export class Seance {
     if (decision === 'reject' && cleanNote.length < 3) {
       throw new GateError(400, 'invalid_input', 'A rejection needs a note of at least 3 characters', { field: 'note' });
     }
-    if (pact.status !== 'pending') {
-      throw new GateError(409, 'not_pending', `Pact is ${pact.status}; only pending pacts can be decided`);
+    if (existing.status !== 'pending') {
+      throw new GateError(409, 'not_pending', `Pact is ${existing.status}; only pending pacts can be decided`);
     }
-    if (sameName(name, pact.requestedBy)) {
+    if (sameName(name, existing.requestedBy)) {
       throw new GateError(403, 'self_approval', 'The requesting agent cannot decide its own pact');
     }
     // A reviewer who already signed may still reject (change of mind), but never sign twice.
-    if (decision === 'approve' && pact.approvals.some((a) => sameName(a.reviewer, name))) {
+    if (decision === 'approve' && existing.approvals.some((a) => sameName(a.reviewer, name))) {
       throw new GateError(409, 'duplicate_reviewer', `${name} has already signed this pact; a different reviewer must sign`);
     }
 
     const now = this.clock();
-    if (decision === 'reject') {
-      pact.status = 'rejected';
-      pact.rejection = { reviewer: name, note: cleanNote, at: now.toISOString() };
-      pact.closedAt = now.toISOString();
-      this.#record('pact.rejected', name, pact.id, { actionHash: pact.actionHash, note: cleanNote }, now);
-    } else {
-      pact.approvals.push({ reviewer: name, note: cleanNote, at: now.toISOString(), actionHash: pact.actionHash });
-      this.#record('pact.signed', name, pact.id, {
-        actionHash: pact.actionHash,
-        signature: pact.approvals.length,
-        of: pact.approvalsRequired,
-      }, now);
-      if (pact.approvals.length >= pact.approvalsRequired) {
-        pact.status = 'approved';
-        pact.approvedAt = now.toISOString();
-        pact.expiresAt = new Date(now.getTime() + this.policy.redeemTtlMinutes * MINUTE).toISOString();
-        this.#record('pact.sealed', name, pact.id, {
+    const updated = this.#transact(() => {
+      const pact = this.#find(id);
+      if (decision === 'reject') {
+        pact.status = 'rejected';
+        pact.rejection = { reviewer: name, note: cleanNote, at: now.toISOString() };
+        pact.closedAt = now.toISOString();
+        this.#record('pact.rejected', name, pact.id, { actionHash: pact.actionHash, note: cleanNote }, now);
+      } else {
+        pact.approvals.push({ reviewer: name, note: cleanNote, at: now.toISOString(), actionHash: pact.actionHash });
+        this.#record('pact.signed', name, pact.id, {
           actionHash: pact.actionHash,
-          reviewers: pact.approvals.map((a) => a.reviewer),
+          signature: pact.approvals.length,
+          of: pact.approvalsRequired,
         }, now);
+        if (pact.approvals.length >= pact.approvalsRequired) {
+          pact.status = 'approved';
+          pact.approvedAt = now.toISOString();
+          pact.expiresAt = new Date(now.getTime() + this.policy.redeemTtlMinutes * MINUTE).toISOString();
+          this.#record('pact.sealed', name, pact.id, {
+            actionHash: pact.actionHash,
+            reviewers: pact.approvals.map((a) => a.reviewer),
+          }, now);
+        }
       }
-    }
-    this.#commit();
-    return clone(pact);
+      return clone(pact);
+    });
+    this.onChange();
+    return updated;
   }
 
   redeem(id, input, redeemedBy) {
     this.sweepExpired();
-    const pact = this.#find(id);
+    const existing = this.#find(id);
     const action = validateAction(input);
     const agent = validateName(redeemedBy, 'agent');
 
-    if (!sameName(agent, pact.requestedBy)) {
+    if (!sameName(agent, existing.requestedBy)) {
       throw new GateError(403, 'wrong_agent', 'Only the agent that requested a pact can redeem it');
     }
-    if (pact.status === 'redeemed') {
+    if (existing.status === 'redeemed') {
       throw new GateError(409, 'already_redeemed', 'This pact was already redeemed; each pact authorizes one execution');
     }
-    if (pact.status !== 'approved') {
-      throw new GateError(409, `pact_${pact.status}`, `Pact is ${pact.status}; it cannot authorize an action`);
+    if (existing.status !== 'approved') {
+      throw new GateError(409, `pact_${existing.status}`, `Pact is ${existing.status}; it cannot authorize an action`);
     }
 
     const now = this.clock();
     const attempted = actionHash(action);
-    if (attempted !== pact.actionHash) {
-      const original = { tool: pact.tool, target: pact.target, environment: pact.environment, args: pact.args };
-      const changes = diffPaths(original, action);
-      pact.status = 'broken';
-      pact.closedAt = now.toISOString();
-      pact.breach = { at: now.toISOString(), attemptedHash: attempted, changes };
-      this.#record('pact.broken', agent, pact.id, {
-        approvedHash: pact.actionHash,
-        attemptedHash: attempted,
-        changedPaths: changes.map((c) => c.path),
-      }, now);
-      this.#commit();
-      throw new GateError(409, 'pact_broken', 'The action differs from what was approved. The pact is void; request a new one.', {
-        changes,
-      });
-    }
+    let brokenDetails = null;
+    const result = this.#transact(() => {
+      const pact = this.#find(id);
+      if (attempted !== pact.actionHash) {
+        const original = { tool: pact.tool, target: pact.target, environment: pact.environment, args: pact.args };
+        const changes = diffPaths(original, action);
+        pact.status = 'broken';
+        pact.closedAt = now.toISOString();
+        pact.breach = { at: now.toISOString(), attemptedHash: attempted, changes };
+        this.#record('pact.broken', agent, pact.id, {
+          approvedHash: pact.actionHash,
+          attemptedHash: attempted,
+          changedPaths: changes.map((c) => c.path),
+        }, now);
+        brokenDetails = { changes };
+        return null;
+      }
 
-    pact.status = 'redeemed';
-    pact.closedAt = now.toISOString();
-    pact.redeemedAt = now.toISOString();
-    this.#record('pact.redeemed', agent, pact.id, { actionHash: pact.actionHash }, now);
-    this.#commit();
-    return clone(pact);
+      pact.status = 'redeemed';
+      pact.closedAt = now.toISOString();
+      pact.redeemedAt = now.toISOString();
+      this.#record('pact.redeemed', agent, pact.id, { actionHash: pact.actionHash }, now);
+      return clone(pact);
+    });
+    this.onChange();
+    if (brokenDetails) {
+      throw new GateError(409, 'pact_broken', 'The action differs from what was approved. The pact is void; request a new one.', brokenDetails);
+    }
+    return result;
   }
 
   // A portable proof for one pact: the pact's summary (without raw args) plus the contiguous
@@ -280,7 +308,18 @@ export class Seance {
   }
 
   verifyLedger() {
-    return verifyLedger(this.#ledger);
+    let anchor = null;
+    try {
+      anchor = this.store.readAnchor?.() ?? null;
+    } catch (err) {
+      return { ok: false, length: this.#ledger.length, brokenAt: 1, reason: err.message };
+    }
+    const check = verifyLedger(this.#ledger, anchor, { hmacKey: this.store.hmacKey ?? null });
+    if (!check.ok) return check;
+    if (this.sweepExpired() > 0) {
+      return verifyLedger(this.#ledger, this.store.readAnchor?.() ?? null, { hmacKey: this.store.hmacKey ?? null });
+    }
+    return check;
   }
 
   stats() {

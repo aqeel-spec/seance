@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createProvider, extractJson } from '../src/orchestrator/providers.js';
 import { createAgentForce } from '../src/orchestrator/agent-force.js';
-import { validateProposal, validateRunRequest } from '../src/orchestrator/runs.js';
+import { validateProposal, validateRunRequest, RunManager } from '../src/orchestrator/runs.js';
 import { startServer, api, reviewerHeaders, tempDir, removeDir } from './helpers/harness.js';
 
 const SAFE = {
@@ -38,6 +38,14 @@ test('validateRunRequest checks goal, engine, provider and drift flag', () => {
   assert.throws(() => validateRunRequest({ goal: 'Ship the fix', engine: 'other' }), /engine/);
   assert.throws(() => validateRunRequest({ goal: 'Ship the fix', provider: 'gpt' }), /provider/);
   assert.throws(() => validateRunRequest({ goal: 'Ship\u202Ethe fix' }), /goal/);
+
+  const custom = validateRunRequest({
+    goal: 'Custom LLM release',
+    provider: 'custom',
+    customProvider: { kind: 'openai-compatible', baseUrl: 'https://api.openai.com/v1/', apiKey: 'sk-custom-123456', model: 'gpt-4o-mini' },
+  });
+  assert.equal(custom.customProvider.baseUrl, 'https://api.openai.com/v1');
+  assert.throws(() => validateRunRequest({ goal: 'Bad custom', provider: 'custom', customProvider: { kind: 'openai-compatible', baseUrl: 'ftp://bad', apiKey: 'sk-12345678', model: 'm' } }), /http or https/);
 });
 
 test('scripted provider is labelled as no-LLM and produces a valid proposal', async () => {
@@ -185,4 +193,52 @@ test('live provider and Agent Force are refused with a clear reason when not con
   const af = await call('POST', '/api/runs', { body: { goal: 'Agent Force run', reviewer: 'Morticia', engine: 'agent-force' }, headers: reviewerHeaders() });
   assert.equal(af.status, 400);
   assert.equal(af.json.error.code, 'engine_unavailable');
+});
+
+test('custom LLM provider runs with user-supplied endpoint/model and never exposes apiKey in public run state', async () => {
+  const desc = await call('GET', '/api/orchestrator', { headers: reviewerHeaders() });
+  assert.ok(desc.json.providers.some((p) => p.id === 'custom' && p.available === true));
+
+  const rm = new RunManager({
+    env: {},
+    baseUrl: server.baseUrl,
+    agents: { release: { key: 'demo-agent-key', name: 'release-agent' }, audit: { key: 'demo-agent-key', name: 'audit-agent' } },
+    artifactDir,
+    pollMs: 25,
+    fetchImpl: async (url, init) => {
+      if (String(url).includes('/chat/completions')) {
+        const body = JSON.parse(init.body);
+        const sys = body.messages[0].content;
+        const reply = sys.includes('planning agent')
+          ? { summary: 'Custom plan', steps: [{ owner: 'release-agent', task: 'Ship demo' }] }
+          : sys.includes('release agent')
+            ? SAFE
+            : { verdict: 'approve_with_human_review', risks: ['Minimal'], checks: ['Rollback'] };
+        return new Response(JSON.stringify({ model: body.model, choices: [{ message: { content: JSON.stringify(reply) } }] }), { status: 200 });
+      }
+      return fetch(url, init);
+    },
+  });
+
+  const started = rm.start({
+    goal: 'Custom LLM canary',
+    provider: 'custom',
+    includeDriftTest: false,
+    customProvider: { kind: 'openai-compatible', baseUrl: 'https://custom.example/v1', apiKey: 'CUSTOM-SECRET-9999', model: 'custom-model-1' },
+  }, 'Morticia');
+
+  assert.equal(started.provider.id, 'custom');
+  assert.match(started.provider.label, /custom\.example/);
+  assert.ok(!JSON.stringify(started).includes('CUSTOM-SECRET-9999'));
+
+  // Wait for waiting_human, approve, and finish.
+  for (let i = 0; i < 60 && rm.get(started.id).status === 'running'; i++) await sleep(25);
+  const waiting = rm.get(started.id);
+  assert.equal(waiting.status, 'waiting_human');
+  await approve(waiting.waitingFor, 'Morticia');
+  for (let i = 0; i < 60 && !['completed', 'failed'].includes(rm.get(started.id).status); i++) await sleep(25);
+  const done = rm.get(started.id);
+  assert.equal(done.status, 'completed', done.error);
+  assert.equal(done.outcome, 'executed_once');
+  assert.ok(!JSON.stringify(done).includes('CUSTOM-SECRET-9999'));
 });

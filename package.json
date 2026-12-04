@@ -17,6 +17,8 @@
     "mcp": "node src/mcp.js",
     "mcp:env": "node --env-file=.env src/mcp.js",
     "lint": "node scripts/check.js",
+    "check:bedrock": "node --env-file=.env scripts/check-bedrock.js",
+    "check:bedrock:demo": "node --env-file=.env.demo scripts/check-bedrock.js",
     "test": "node --test test/*.test.js",
     "test:browser": "node scripts/browser-smoke.js",
     "demo:live": "node --env-file=.env scripts/live-walkthrough.js",

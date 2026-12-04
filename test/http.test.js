@@ -298,3 +298,83 @@ test('server refuses to start on a tampered ledger (review M2)', async () => {
     removeDir(dir);
   }
 });
+
+test('server refuses to start when ledger tail is truncated behind its anchor (review M2)', async () => {
+  const dir = tempDir();
+  try {
+    const file = path.join(dir, 's.json');
+    const s = await startServer({ dataFile: file });
+    const c = api(s.baseUrl);
+    const created = await c('POST', '/api/pacts', { body: DEPLOY, headers: agentHeaders() });
+    await c('POST', `/api/pacts/${created.json.pact.id}/decision`, { body: { decision: 'approve', reviewer: 'Gomez' }, headers: reviewerHeaders() });
+    await s.stop();
+
+    // Remove the newest ledger event (tail truncation). Chain alone still looks valid,
+    // so only the anchor catches it.
+    const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+    state.ledger.pop();
+    fs.writeFileSync(file, JSON.stringify(state));
+
+    const r = await runToExit(['src/server.js'], { PORT: String(await freePort()), SEANCE_DATA_FILE: file, SEANCE_AGENT_KEYS: '', SEANCE_REVIEWER_KEYS: '' });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /truncated/i);
+
+    const cli = await runToExit(['scripts/verify-ledger.js'], { SEANCE_DATA_FILE: file });
+    assert.equal(cli.code, 1);
+    assert.match(cli.stderr, /truncated/i);
+  } finally {
+    removeDir(dir);
+  }
+});
+
+test('GET /api/pacts supports pagination, rate limits throttle reads/writes, and SSE caps streams (review M5, L8)', async () => {
+  const s = await startServer({
+    env: {
+      SEANCE_WRITE_LIMIT: '3',
+      SEANCE_READ_LIMIT: '4',
+      SEANCE_TRUST_PROXY: 'true',
+      SEANCE_MAX_STREAMS_PER_IP: '2',
+    },
+  });
+  try {
+    const c = api(s.baseUrl);
+    for (let i = 0; i < 3; i++) {
+      const r = await c('POST', '/api/pacts', { body: DEPLOY, headers: { ...agentHeaders(), 'x-forwarded-for': '10.0.0.1' } });
+      assert.equal(r.status, 201);
+    }
+    const blockedWrite = await c('POST', '/api/pacts', { body: DEPLOY, headers: { ...agentHeaders(), 'x-forwarded-for': '10.0.0.1' } });
+    assert.equal(blockedWrite.status, 429);
+    assert.equal(blockedWrite.json.error.code, 'rate_limited');
+
+    // A different client IP behind the proxy gets its own bucket.
+    const page1 = await c('GET', '/api/pacts?limit=2&offset=0', { headers: { ...reviewerHeaders(), 'x-forwarded-for': '10.0.0.2' } });
+    assert.equal(page1.status, 200);
+    assert.equal(page1.json.pacts.length, 2);
+    assert.equal(page1.json.total, 3);
+    const page2 = await c('GET', '/api/pacts?limit=2&offset=2', { headers: { ...reviewerHeaders(), 'x-forwarded-for': '10.0.0.2' } });
+    assert.equal(page2.json.pacts.length, 1);
+    assert.equal((await c('GET', '/api/pacts?limit=1', { headers: { ...reviewerHeaders(), 'x-forwarded-for': '10.0.0.2' } })).status, 200);
+    assert.equal((await c('GET', '/api/pacts?limit=1', { headers: { ...reviewerHeaders(), 'x-forwarded-for': '10.0.0.2' } })).status, 200);
+    const blockedRead = await c('GET', '/api/pacts?limit=1', { headers: { ...reviewerHeaders(), 'x-forwarded-for': '10.0.0.2' } });
+    assert.equal(blockedRead.status, 429);
+
+    // SSE per-IP cap
+    const ac1 = new AbortController();
+    const ac2 = new AbortController();
+    const s1 = await fetch(`${s.baseUrl}/api/stream`, { headers: { 'x-forwarded-for': '10.0.0.3' }, signal: ac1.signal });
+    const s2 = await fetch(`${s.baseUrl}/api/stream`, { headers: { 'x-forwarded-for': '10.0.0.3' }, signal: ac2.signal });
+    assert.equal(s1.status, 200);
+    assert.equal(s2.status, 200);
+    const s3 = await fetch(`${s.baseUrl}/api/stream`, { headers: { 'x-forwarded-for': '10.0.0.3' } });
+    assert.equal(s3.status, 429);
+    ac1.abort();
+    ac2.abort();
+    await new Promise((r) => setTimeout(r, 100));
+    const ac3 = new AbortController();
+    const reopened = await fetch(`${s.baseUrl}/api/stream`, { headers: { 'x-forwarded-for': '10.0.0.3' }, signal: ac3.signal });
+    assert.equal(reopened.status, 200);
+    ac3.abort();
+  } finally {
+    await s.stop();
+  }
+});

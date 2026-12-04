@@ -97,6 +97,10 @@ The safe template `docs/mcp.example.json` uses `node --env-file=.env`, so no rea
 | `SEANCE_POLICY_FILE` | `config/policy.json` | Risk rules |
 | `SEANCE_MAX_PACTS` | 1000 | Maximum open pacts |
 | `SEANCE_WRITE_LIMIT` | 60 | Writes per IP per minute |
+| `SEANCE_READ_LIMIT` | 300 | Authenticated API reads per IP per minute |
+| `SEANCE_TRUST_PROXY` | `false` | Trust `X-Forwarded-For` behind a reverse proxy |
+| `SEANCE_LEDGER_ANCHOR_FILE` | `<dataFile>.anchor` | Append-only ledger head anchor (detects tail truncation) |
+| `SEANCE_LEDGER_HMAC_KEY` | unset | Optional HMAC secret for anchor entries |
 | `AGENT_FORCE_API_URL` | `http://127.0.0.1:8000` | Future live-demo adapter endpoint |
 | `AGENT_FORCE_ACCESS_TOKEN` | unset | Future short-lived, demo-project-scoped bearer token |
 | `AGENT_FORCE_PROJECT_ID` | unset | Future demo project identifier |
@@ -109,7 +113,7 @@ If neither key variable is set, Séance runs in demo mode on loopback with share
 ## Tests
 
 ```
-npm test                # 91 domain, HTTP, MCP, orchestrator, gateway and receipt tests
+npm test                # 96 domain, HTTP, MCP, orchestrator, gateway and receipt tests
 npm run test:browser    # real Edge/Chrome: tabs, focus, approval, SSE, ledger and a full live agent run
 ```
 
