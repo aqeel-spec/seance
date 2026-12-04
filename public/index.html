@@ -27,38 +27,38 @@
       <div class="sidebar-label">Command center</div>
       <nav class="tabs" role="tablist" aria-label="Séance workspaces">
         <button id="tab-pending" role="tab" data-tab="pending" aria-controls="panel-pending" aria-selected="true" tabindex="0">
-          <span class="nav-icon" aria-hidden="true">⌁</span>
+          <span class="nav-icon" aria-hidden="true" data-lucide="inbox"></span>
           <span class="nav-copy"><b>Review queue</b><small>Needs your attention</small></span>
           <span class="count" id="count-pending">0</span>
         </button>
         <button id="tab-run" role="tab" data-tab="run" aria-controls="panel-run" aria-selected="false" tabindex="-1">
-          <span class="nav-icon" aria-hidden="true">▶</span>
+          <span class="nav-icon" aria-hidden="true" data-lucide="play"></span>
           <span class="nav-copy"><b>Live agent run</b><small>Agents vs. the gate</small></span>
           <span class="count" id="count-run">–</span>
         </button>
         <button id="tab-sealed" role="tab" data-tab="sealed" aria-controls="panel-sealed" aria-selected="false" tabindex="-1">
-          <span class="nav-icon" aria-hidden="true">✓</span>
+          <span class="nav-icon" aria-hidden="true" data-lucide="shield-check"></span>
           <span class="nav-copy"><b>Protected actions</b><small>Approved or executed</small></span>
           <span class="count" id="count-sealed">0</span>
         </button>
         <button id="tab-closed" role="tab" data-tab="closed" aria-controls="panel-closed" aria-selected="false" tabindex="-1">
-          <span class="nav-icon" aria-hidden="true">×</span>
+          <span class="nav-icon" aria-hidden="true" data-lucide="shield-off"></span>
           <span class="nav-copy"><b>Stopped actions</b><small>Rejected or changed</small></span>
           <span class="count" id="count-closed">0</span>
         </button>
         <button id="tab-ledger" role="tab" data-tab="ledger" aria-controls="panel-ledger" aria-selected="false" tabindex="-1">
-          <span class="nav-icon" aria-hidden="true">⌘</span>
+          <span class="nav-icon" aria-hidden="true" data-lucide="scroll-text"></span>
           <span class="nav-copy"><b>Audit ledger</b><small>Every decision, verified</small></span>
         </button>
         <button id="tab-how" role="tab" data-tab="how" aria-controls="panel-how" aria-selected="false" tabindex="-1">
-          <span class="nav-icon" aria-hidden="true">?</span>
+          <span class="nav-icon" aria-hidden="true" data-lucide="help-circle"></span>
           <span class="nav-copy"><b>How it works</b><small>The protection model</small></span>
         </button>
       </nav>
 
       <section class="operator-card" aria-label="Reviewer identity">
         <div class="operator-heading">
-          <span class="operator-avatar" aria-hidden="true">H</span>
+          <span class="operator-avatar" aria-hidden="true" data-lucide="user-check"></span>
           <div><b>Human operator</b><small>You are the final boundary</small></div>
         </div>
         <label>Signing as
@@ -117,20 +117,20 @@
         </section>
 
         <section class="metrics" aria-label="Current protection status">
-          <article class="metric attention-metric">
-            <span class="metric-icon" aria-hidden="true">!</span>
+          <article class="metric attention-metric" data-tip="Actions paused and waiting for your signature">
+            <span class="metric-icon" aria-hidden="true" data-lucide="clock"></span>
             <div><small>Needs your decision</small><strong id="metric-pending">0</strong><p id="metric-pending-note">No actions waiting</p></div>
           </article>
-          <article class="metric">
-            <span class="metric-icon critical-icon" aria-hidden="true">◆</span>
+          <article class="metric" data-tip="Critical requests always require two distinct human reviewers">
+            <span class="metric-icon critical-icon" aria-hidden="true" data-lucide="flame"></span>
             <div><small>Critical requests</small><strong id="metric-critical">0</strong><p>Two humans required</p></div>
           </article>
-          <article class="metric">
-            <span class="metric-icon agent-icon" aria-hidden="true">AI</span>
+          <article class="metric" data-tip="Distinct AI agent identities seen by the gate">
+            <span class="metric-icon agent-icon" aria-hidden="true" data-lucide="bot"></span>
             <div><small>Agents observed</small><strong id="metric-agents">0</strong><p>Every identity visible</p></div>
           </article>
-          <article class="metric">
-            <span class="metric-icon protected-icon" aria-hidden="true">✓</span>
+          <article class="metric" data-tip="Decisions bound to a SHA-256 action hash">
+            <span class="metric-icon protected-icon" aria-hidden="true" data-lucide="shield-check"></span>
             <div><small>Protected decisions</small><strong id="metric-protected">0</strong><p>Bound to exact actions</p></div>
           </article>
         </section>
@@ -143,22 +143,22 @@
             </div>
             <div class="flow-map" aria-label="Action approval flow">
               <div class="flow-step">
-                <span class="flow-symbol agent-symbol">AI</span>
+                <span class="flow-symbol agent-symbol" data-lucide="bot"></span>
                 <div><b>Agent requests</b><small><span id="flow-agent-count">0</span> visible agents</small></div>
               </div>
               <span class="flow-line" aria-hidden="true"><i></i></span>
               <div class="flow-step">
-                <span class="flow-symbol policy-symbol">◇</span>
+                <span class="flow-symbol policy-symbol" data-lucide="scale"></span>
                 <div><b>Policy classifies</b><small><span id="flow-policy-count">0</span> auto-protected</small></div>
               </div>
               <span class="flow-line" aria-hidden="true"><i></i></span>
               <div class="flow-step active-step">
-                <span class="flow-symbol human-symbol">H</span>
+                <span class="flow-symbol human-symbol" data-lucide="user-check"></span>
                 <div><b>Human decides</b><small><span id="flow-review-count">0</span> waiting now</small></div>
               </div>
               <span class="flow-line" aria-hidden="true"><i></i></span>
               <div class="flow-step">
-                <span class="flow-symbol execute-symbol">✓</span>
+                <span class="flow-symbol execute-symbol" data-lucide="check"></span>
                 <div><b>Exact action runs</b><small><span id="flow-executed-count">0</span> redeemed safely</small></div>
               </div>
             </div>

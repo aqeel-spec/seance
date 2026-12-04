@@ -18,6 +18,57 @@ function h(tag, props = {}, ...children) {
   return el;
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const LUCIDE = {
+  inbox: ['<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>', '<path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>'],
+  play: ['<polygon points="6 3 20 12 6 21 6 3"/>'],
+  'shield-check': ['<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>', '<path d="m9 12 2 2 4-4"/>'],
+  'shield-off': ['<path d="m2 2 20 20"/>', '<path d="M5 5a1 1 0 0 0-1 1v7c0 5 3.5 7.5 7.67 8.94a1 1 0 0 0 .67.01c2.35-.82 4.48-1.97 5.9-3.71"/>', '<path d="M9.309 3.652A12.252 12.252 0 0 0 11.24 2.28a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1v7a9.784 9.784 0 0 1-.08 1.264"/>'],
+  'scroll-text': ['<path d="M15 12h-5"/>', '<path d="M15 8h-5"/>', '<path d="M19 17V5a2 2 0 0 0-2-2H4"/>', '<path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>'],
+  'help-circle': ['<circle cx="12" cy="12" r="10"/>', '<path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>', '<path d="M12 17h.01"/>'],
+  'user-check': ['<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>', '<circle cx="9" cy="7" r="4"/>', '<polyline points="16 11 18 13 22 9"/>'],
+  clock: ['<circle cx="12" cy="12" r="10"/>', '<polyline points="12 6 12 12 16 14"/>'],
+  flame: ['<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'],
+  bot: ['<path d="M12 8V4H8"/>', '<rect width="16" height="12" x="4" y="8" rx="2"/>', '<path d="M2 14h2"/>', '<path d="M20 14h2"/>', '<path d="M15 13v2"/>', '<path d="M9 13v2"/>'],
+  scale: ['<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/>', '<path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/>', '<path d="M7 21h10"/>', '<path d="M12 3v18"/>', '<path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>'],
+  check: ['<path d="M20 6 9 17l-5-5"/>'],
+  'check-circle-2': ['<circle cx="12" cy="12" r="10"/>', '<path d="m9 12 2 2 4-4"/>'],
+  'loader-2': ['<path d="M21 12a9 9 0 1 1-6.219-8.56"/>'],
+  ban: ['<circle cx="12" cy="12" r="10"/>', '<path d="m4.9 4.9 14.2 14.2"/>'],
+  'x-circle': ['<circle cx="12" cy="12" r="10"/>', '<path d="m15 9-6 6"/>', '<path d="m9 9 6 6"/>'],
+  lock: ['<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>', '<path d="M7 11V7a5 5 0 0 1 10 0v4"/>'],
+  'file-check-2': ['<path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"/>', '<path d="M14 2v4a2 2 0 0 0 2 2h4"/>', '<path d="m3 15 2 2 4-4"/>'],
+  info: ['<circle cx="12" cy="12" r="10"/>', '<path d="M12 16v-4"/>', '<path d="M12 8h.01"/>'],
+  'alert-triangle': ['<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>', '<path d="M12 9v4"/>', '<path d="M12 17h.01"/>'],
+  key: ['<path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/>'],
+};
+
+function lucide(name, extraClass = '') {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', `lucide ${extraClass}`.trim());
+  const shapes = LUCIDE[name] || LUCIDE.info;
+  for (const snippet of shapes) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(`<svg xmlns="${SVG_NS}">${snippet}</svg>`, 'image/svg+xml');
+    if (doc.documentElement.firstChild) svg.append(document.importNode(doc.documentElement.firstChild, true));
+  }
+  return svg;
+}
+
+function hydrateIcons() {
+  for (const el of document.querySelectorAll('[data-lucide]')) {
+    const name = el.getAttribute('data-lucide');
+    el.replaceChildren(lucide(name));
+  }
+}
+
 const OMENS = {
   low: { label: 'Whisper · Low', hint: 'Read-only or low-impact action' },
   medium: { label: 'Murmur · Medium', hint: 'Policy-approved and fully logged' },
@@ -155,7 +206,9 @@ function renderOverview(groups) {
   ));
 }
 
-// ---------- pact cards ----------
+// ---------- pact cards (compact hierarchy: essential info visible, deep details tucked) ----------
+const RISK_ICON = { low: 'shield-check', medium: 'info', high: 'alert-triangle', critical: 'flame' };
+
 function pactCard(pact) {
   const omen = OMENS[pact.risk];
   const open = pact.status === 'pending' || pact.status === 'approved';
@@ -167,52 +220,70 @@ function pactCard(pact) {
   for (let i = 0; i < approvalTotal; i++) {
     const approval = pact.approvals[i];
     signatures.push(approval
-      ? h('span', { class: 'sig', title: approval.note || '', text: `✓ ${approval.reviewer}` })
+      ? h('span', { class: 'sig', 'data-tip': approval.note || `Signed at ${time(approval.at)}`, text: `✓ ${approval.reviewer}` })
       : h('span', { class: 'sig empty-slot', text: `Signature ${i + 1} needed` }));
   }
   if (pact.approvalsRequired === 0) signatures.push(h('span', { class: 'sig', text: '✓ Policy approved' }));
 
   const actions = [];
   if (pact.status === 'pending') {
-    actions.push(h('button', { type: 'button', class: 'approve', onclick: () => openDecision(pact, 'approve') }, pact.approvalsRequired > 1 ? 'Add my approval' : 'Approve exact action'));
-    actions.push(h('button', { type: 'button', class: 'danger', onclick: () => openDecision(pact, 'reject') }, 'Block action'));
+    actions.push(h('button', { type: 'button', class: 'approve', onclick: () => openDecision(pact, 'approve') },
+      lucide('check-circle-2'), pact.approvalsRequired > 1 ? 'Add my approval' : 'Approve exact action'));
+    actions.push(h('button', { type: 'button', class: 'danger', onclick: () => openDecision(pact, 'reject') },
+      lucide('ban'), 'Block'));
   }
   if (['approved', 'redeemed', 'broken', 'rejected'].includes(pact.status)) {
-    actions.push(h('button', { type: 'button', class: 'ghost proof', onclick: () => openProof(pact) }, 'View proof'));
+    actions.push(h('button', { type: 'button', class: 'ghost proof', onclick: () => openProof(pact) },
+      lucide('file-check-2'), 'View proof'));
   }
   if (pact.status === 'approved' && state.config?.demoMode) {
-    actions.push(h('button', { type: 'button', class: 'secondary-button', onclick: () => openRedeem(pact) }, 'Test exact-action lock'));
+    actions.push(h('button', { type: 'button', class: 'secondary-button', onclick: () => openRedeem(pact) },
+      lucide('lock'), 'Test lock'));
   }
+
+  const argKeys = Object.keys(pact.args || {});
+  const argPreview = argKeys.length
+    ? argKeys.slice(0, 3).map((k) => `${k}: ${JSON.stringify(pact.args[k])}`).join(' · ') + (argKeys.length > 3 ? ` (+${argKeys.length - 3})` : '')
+    : 'No arguments';
 
   return h('article', { class: `pact risk-${pact.risk}`, 'aria-label': `${pact.tool} on ${pact.target}`, dataset: { pactId: pact.id } },
     h('div', { class: 'pact-top' },
-      h('span', { class: 'omen', title: omen.hint, text: omen.label }),
+      h('span', { class: 'omen', 'data-tip': omen.hint }, lucide(RISK_ICON[pact.risk] || 'info'), omen.label),
       h('span', { class: `status ${pact.status}`, text: STATUS_LABEL[pact.status] }),
     ),
-    h('div', { class: 'requester-line' },
-      h('span', { class: 'agent-avatar', text: initials(pact.requestedBy) }),
-      h('div', {}, h('small', { text: 'Requested by AI agent' }), h('b', { text: pact.requestedBy })),
-    ),
     h('div', { class: 'action-summary' },
-      h('p', { class: 'action-verb' }, 'Wants permission to run ', h('code', { text: pact.tool })),
-      h('p', { class: 'target-line' }, pact.target, h('span', { class: `env${isProduction(pact.environment) ? ' prod' : ''}`, text: pact.environment })),
+      h('div', { class: 'action-head-row' },
+        h('code', { class: 'action-tool', text: pact.tool }),
+        h('span', { class: 'agent-pill', 'data-tip': `Requested by ${pact.requestedBy}` }, lucide('bot'), pact.requestedBy),
+      ),
+      h('p', { class: 'target-line' },
+        pact.target,
+        h('span', { class: `env${isProduction(pact.environment) ? ' prod' : ''}`, 'data-tip': isProduction(pact.environment) ? 'Production environment' : 'Non-production environment', text: pact.environment }),
+      ),
+      h('p', { class: 'arg-preview', text: argPreview }),
     ),
-    h('p', { class: 'why' }, h('span', { class: 'why-label', text: 'Why the agent says this matters' }), pact.justification),
-    h('div', { class: 'risk-reason' }, h('span', { text: '◆' }), h('div', {}, h('b', { text: 'Why Séance paused it: ' }), pact.riskReasons.join('; '))),
-    h('dl', { class: 'facts' },
-      h('dt', { text: 'Requested' }), h('dd', { text: time(pact.createdAt) }),
-      open ? h('dt', { text: pact.status === 'pending' ? 'Decision window' : 'Execution window' }) : h('dt', { text: 'Closed' }),
-      open ? h('dd', { dataset: { expires: pact.expiresAt }, text: remaining(pact.expiresAt) }) : h('dd', { text: pact.closedAt ? time(pact.closedAt) : '—' }),
+    h('p', { class: 'why' }, pact.justification),
+    h('div', { class: 'pact-meta-bar' },
+      h('span', { class: 'meta-pill', 'data-tip': `Why Séance paused it: ${pact.riskReasons.join('; ')}` }, lucide('info'), pact.riskReasons[0] || 'Policy gate'),
+      open
+        ? h('span', { class: 'meta-timer', 'data-tip': pact.status === 'pending' ? 'Decision window remaining' : 'Execution window remaining' }, lucide('clock'), h('span', { dataset: { expires: pact.expiresAt }, text: remaining(pact.expiresAt) }))
+        : h('span', { class: 'meta-timer', text: pact.closedAt ? time(pact.closedAt) : 'Closed' }),
     ),
     h('div', { class: 'approval-progress' },
-      h('div', { class: 'progress-copy' }, h('span', { text: 'Human approval' }), h('b', { text: `${pact.approvals.length}/${pact.approvalsRequired || 'policy'}` })),
+      h('div', { class: 'progress-copy' }, h('span', { text: 'Signatures' }), h('b', { text: `${pact.approvals.length}/${pact.approvalsRequired || 'policy'}` })),
       h('div', { class: 'progress-track' }, h('span', { class: `progress-fill ${progressClass}` })),
       h('div', { class: 'signatures', 'aria-label': 'Approval signatures' }, signatures),
     ),
     pact.rejection ? h('p', { class: 'breach' }, h('b', { text: `Blocked by ${pact.rejection.reviewer}: ` }), pact.rejection.note) : null,
     pact.breach ? h('div', { class: 'breach' }, h('b', { text: 'Séance stopped a changed action:' }), h('ul', {}, pact.breach.changes.map((change) => h('li', { text: `${change.path}: ${showValue(change.before)} → ${showValue(change.after)}` })))) : null,
-    h('details', {}, h('summary', { text: 'Inspect the exact action and arguments' }), h('pre', { text: JSON.stringify({ tool: pact.tool, target: pact.target, environment: pact.environment, args: pact.args }, null, 2) })),
-    h('div', { class: 'hash', title: pact.actionHash, text: `Action fingerprint · ${short(pact.actionHash)}` }),
+    h('details', { class: 'compact-details' },
+      h('summary', {}, 'Inspect payload & fingerprint'),
+      h('div', { class: 'details-meta' },
+        h('span', { text: `Requested ${time(pact.createdAt)}` }),
+        h('span', { class: 'mono', 'data-tip': pact.actionHash, text: `SHA-256 ${short(pact.actionHash)}` }),
+      ),
+      h('pre', { text: JSON.stringify({ tool: pact.tool, target: pact.target, environment: pact.environment, args: pact.args }, null, 2) }),
+    ),
     actions.length ? h('div', { class: 'pact-actions' }, actions) : null,
   );
 }
@@ -489,13 +560,20 @@ function renderRunConfig() {
     note.textContent = selectedIssue;
     note.classList.add('warn');
   } else if (provider?.id === 'live' && provider.models) {
-    note.textContent = `Ready · Models: planner ${provider.models.planner}, release ${provider.models.release}, QA ${provider.models.qa}.`;
+    note.replaceChildren(
+      lucide('check-circle-2'),
+      document.createTextNode(' Ready · Live Bedrock role models active '),
+      h('span', {
+        class: 'info-tip',
+        'data-tip': `Planner: ${provider.models.planner} | Release: ${provider.models.release} | QA: ${provider.models.qa}`,
+      }, lucide('info')),
+    );
     note.classList.remove('warn');
   } else if (provider?.id === 'custom') {
-    note.textContent = 'Custom LLM: your endpoint, model, and key are sent in memory for this run only and never saved.';
+    note.textContent = 'Custom LLM: endpoint, model, and key run in memory for this run only.';
     note.classList.remove('warn');
   } else {
-    note.textContent = 'Scripted agents return fixed answers without calling a model. Séance, the keys, the policy and the ledger are all real.';
+    note.textContent = 'Scripted mode: fixed replies, real gate, real keys, and real ledger.';
     note.classList.remove('warn');
   }
   const active = state.runs[0] && ['running', 'waiting_human'].includes(state.runs[0].status);
@@ -503,8 +581,17 @@ function renderRunConfig() {
   $('#run-cancel').hidden = !active;
 }
 
-function stepCard(step) {
-  const [icon, label] = STEP_STATE[step.status] ?? ['?', step.status];
+const STEP_ICON = { running: 'loader-2', waiting: 'clock', done: 'check', blocked: 'ban', failed: 'x-circle', skipped: 'ban' };
+
+function formatElapsed(startedAt, endedAt) {
+  const start = Date.parse(startedAt);
+  if (!Number.isFinite(start)) return '';
+  const end = endedAt ? Date.parse(endedAt) : Date.now();
+  return `${Math.max(0, (end - start) / 1000).toFixed(1)}s`;
+}
+
+function stepCard(step, waitingPact) {
+  const [, label] = STEP_STATE[step.status] ?? ['?', step.status];
   const agent = AGENT_LABEL[step.agent] ?? step.agent;
   const chipClass = step.agent === 'human' ? ' human' : step.agent === 'adapter' ? ' adapter' : '';
   const d = step.data ?? {};
@@ -513,15 +600,42 @@ function stepCard(step) {
   if (d.action) extras.push(h('pre', { text: JSON.stringify(d.action, null, 2) }));
   if (d.qa) extras.push(h('ul', { class: 'step-list' }, [...d.qa.risks.map((r) => h('li', {}, h('b', { text: 'Risk: ' }), r)), ...d.qa.checks.map((c) => h('li', {}, h('b', { text: 'Check: ' }), c))]));
   if (d.riskReasons) extras.push(h('span', { class: 'step-meta', text: `pact ${d.pactId.slice(5, 13)} · ${d.riskReasons.join('; ')}` }));
-  if (d.injected) extras.push(h('span', { class: 'step-meta', text: 'Injected by the orchestrator to simulate a compromised or buggy executor.' }));
-  const meta = [d.model && d.model !== 'scripted' ? `model ${d.model}` : null, d.latencyMs ? `${(d.latencyMs / 1000).toFixed(1)}s` : null, d.tokens ? `${d.tokens} tokens` : null].filter(Boolean);
-  return h('li', { class: `run-step ${step.status}` },
-    h('span', { class: 'step-icon', 'aria-hidden': 'true', text: icon }),
-    h('div', { class: 'step-body' },
-      h('div', { class: 'step-head' }, h('span', { class: `agent-chip${chipClass}`, text: agent }), h('b', { text: step.title }), h('span', { class: 'step-state', text: label })),
-      step.detail ? h('p', { class: 'step-detail', text: step.detail }) : null,
+  if (d.injected) extras.push(h('span', { class: 'step-meta', text: 'Simulated drift test by orchestrator.' }));
+  const meta = [d.model && d.model !== 'scripted' ? d.model : null, d.tokens ? `${d.tokens} tok` : null].filter(Boolean);
+
+  const durationEl = step.status === 'running' || step.status === 'waiting'
+    ? h('span', { class: 'step-timer live', dataset: { elapsed: step.startedAt }, text: formatElapsed(step.startedAt, null) })
+    : step.endedAt
+      ? h('span', { class: 'step-timer', text: d.latencyMs ? `${(d.latencyMs / 1000).toFixed(1)}s` : formatElapsed(step.startedAt, step.endedAt) })
+      : null;
+
+  const inlineDecision = step.status === 'waiting' && waitingPact
+    ? h('div', { class: 'step-inline-actions' },
+      h('button', { type: 'button', class: 'quick-approve', onclick: () => openDecision(waitingPact, 'approve') }, lucide('check-circle-2'), 'Approve exact action'),
+      h('button', { type: 'button', class: 'danger', onclick: () => openDecision(waitingPact, 'reject') }, lucide('ban'), 'Block'),
+      h('span', { class: 'step-meta', text: `${waitingPact.tool} → ${waitingPact.target} (${waitingPact.environment})` }),
+    )
+    : null;
+
+  const moreInfo = (extras.length || meta.length)
+    ? h('details', { class: 'step-more' },
+      h('summary', {}, meta.length ? `Output & telemetry (${meta.join(' · ')})` : 'View step details'),
       extras,
-      meta.length ? h('span', { class: 'step-meta', text: meta.join(' · ') }) : null,
+    )
+    : null;
+
+  return h('li', { class: `run-step ${step.status}` },
+    h('span', { class: 'step-icon', 'aria-hidden': 'true' }, lucide(STEP_ICON[step.status] || 'info', step.status === 'running' ? 'spin' : '')),
+    h('div', { class: 'step-body' },
+      h('div', { class: 'step-head' },
+        h('span', { class: `agent-chip${chipClass}`, text: agent }),
+        h('b', { text: step.title }),
+        durationEl,
+        h('span', { class: 'step-state', text: label }),
+      ),
+      step.detail ? h('p', { class: 'step-detail', text: step.detail }) : null,
+      inlineDecision,
+      moreInfo,
     ),
   );
 }
@@ -533,7 +647,7 @@ function renderRun() {
   if (!run) {
     view.replaceChildren(h('div', { class: 'run-empty' },
       h('h3', { text: 'No run yet' }),
-      h('p', { text: 'Start a run. The agents will plan, propose an exact action and ask you to approve it. Then they will try to misuse that approval, and Séance will refuse.' })));
+      h('p', { text: 'Start a run to watch live AI agents plan, hit the approval gate, and get blocked when trying to misuse an approval.' })));
     renderRunConfig();
     return;
   }
@@ -543,27 +657,45 @@ function renderRun() {
   ];
   const summary = h('div', { class: 'run-summary' },
     h('div', {},
-      h('span', { class: `run-status ${run.status}`, text: RUN_STATUS[run.status] ?? run.status }),
+      h('div', { class: 'run-status-row' },
+        h('span', { class: `run-status ${run.status}`, text: RUN_STATUS[run.status] ?? run.status }),
+        run.finishedAt
+          ? h('span', { class: 'step-timer', text: `Total ${formatElapsed(run.createdAt, run.finishedAt)}` })
+          : h('span', { class: 'step-timer live', dataset: { elapsed: run.createdAt }, text: formatElapsed(run.createdAt, null) }),
+      ),
       h('h3', { text: run.goal }),
       h('p', { text: run.error ? `Stopped: ${run.error}` : RUN_OUTCOME[run.outcome] ?? `Started by ${run.startedBy} · ${time(run.createdAt)}` })),
     h('div', { class: 'run-badges' }, badges));
+
+  const activeStep = run.steps.findLast((s) => s.status === 'running' || s.status === 'waiting');
+  const liveBar = (run.status === 'running' || run.status === 'waiting_human')
+    ? h('div', { class: `run-live-bar ${run.status}`, role: 'status' },
+      lucide(run.status === 'running' ? 'loader-2' : 'clock', run.status === 'running' ? 'spin' : ''),
+      h('span', { class: 'live-bar-copy' },
+        h('b', { text: run.status === 'running' ? `Working: ${activeStep?.title || 'Starting agents…'}` : 'Waiting for your popup decision' }),
+        h('small', { text: `Step ${run.steps.length}` }),
+      ),
+      h('span', { class: 'step-timer live', dataset: { elapsed: activeStep?.startedAt || run.createdAt }, text: formatElapsed(activeStep?.startedAt || run.createdAt, null) }),
+    )
+    : null;
+
   const waitingPact = run.waitingFor ? state.pacts.find((p) => p.id === run.waitingFor && p.status === 'pending') : null;
   const callout = run.status === 'waiting_human'
     ? h('div', { class: 'run-callout' },
-      h('div', {}, h('b', { text: 'Your decision is needed' }), h('span', { text: 'Approve or block the exact action right here, or inspect it in the review queue.' })),
+      h('div', {}, h('b', { text: 'Your decision is needed' }), h('span', { text: 'Approve or block via popup right here—no extra navigation.' })),
       h('div', { class: 'callout-actions' },
-        h('button', { type: 'button', onclick: () => activateTab($('#tab-pending')) }, 'Focus review queue'),
-        waitingPact ? h('button', { type: 'button', class: 'quick-approve', onclick: () => openDecision(waitingPact, 'approve') }, 'Quick approve') : null,
-        waitingPact ? h('button', { type: 'button', class: 'danger', onclick: () => openDecision(waitingPact, 'reject') }, 'Block') : null))
+        h('button', { type: 'button', onclick: () => activateTab($('#tab-pending')) }, 'Review in queue'),
+        waitingPact ? h('button', { type: 'button', class: 'quick-approve', onclick: () => openDecision(waitingPact, 'approve') }, lucide('check-circle-2'), 'Quick approve') : null,
+        waitingPact ? h('button', { type: 'button', class: 'danger', onclick: () => openDecision(waitingPact, 'reject') }, lucide('ban'), 'Block') : null))
     : null;
   const artifact = run.artifact
     ? h('div', { class: 'artifact-card' },
-      h('b', { text: 'Evidence: one demo release plan written' }),
-      h('span', { text: `${run.artifact.name} · ${run.artifact.bytes} bytes · redeemed from pact ${run.artifact.pactId.slice(5, 13)}` }),
-      h('code', { text: `sha256 ${run.artifact.checksum}` }),
-      h('span', { text: 'Written by the protected adapter after an exact redemption. No service was deployed.' }))
+      h('b', {}, lucide('file-check-2'), ' Evidence: one demo release plan written'),
+      h('span', { text: `${run.artifact.name} · ${run.artifact.bytes} bytes · pact ${run.artifact.pactId.slice(5, 13)}` }),
+      h('code', { 'data-tip': 'SHA-256 checksum of the written artifact', text: `sha256 ${run.artifact.checksum}` }),
+      h('span', { text: 'Written by the protected adapter after exact redemption. No service was deployed.' }))
     : null;
-  view.replaceChildren(summary, callout ?? '', h('ol', { class: 'run-steps' }, run.steps.map(stepCard)), artifact ?? '');
+  view.replaceChildren(summary, liveBar ?? '', callout ?? '', h('ol', { class: 'run-steps' }, run.steps.map((s) => stepCard(s, waitingPact))), artifact ?? '');
   renderRunConfig();
 }
 
@@ -722,8 +854,12 @@ $('#ai-test').addEventListener('click', () => {
   activateTab($('#tab-run'));
 });
 setInterval(() => { for (const el of document.querySelectorAll('[data-expires]')) el.textContent = remaining(el.dataset.expires); }, 1000);
+setInterval(() => {
+  for (const el of document.querySelectorAll('[data-elapsed]')) el.textContent = formatElapsed(el.dataset.elapsed, null);
+}, 150);
 
 async function boot() {
+  hydrateIcons();
   try { state.config = await (await fetch('/api/config')).json(); }
   catch { $('#identity-status').textContent = 'Cannot reach the Séance server.'; return; }
   if (state.config.demoMode) {
