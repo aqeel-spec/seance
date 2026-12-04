@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1000" viewBox="0 0 1500 1000" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="0%" r="90%">
+      <stop offset="0" stop-color="#2a1650"/>
+      <stop offset="0.55" stop-color="#120b24"/>
+      <stop offset="1" stop-color="#07050f"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#f97316"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="14" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1500" height="1000" fill="url(#bg)"/>
+  <circle cx="1280" cy="150" r="90" fill="#f97316" opacity="0.18" filter="url(#glow)"/>
+
+  <!-- Title -->
+  <text x="90" y="170" font-size="40" fill="#a78bfa" letter-spacing="8">KIROWEEN 2026 · COSTUME CONTEST</text>
+  <text x="86" y="320" font-size="170" font-weight="800" fill="#ffffff">Séance</text>
+  <rect x="90" y="345" width="420" height="8" rx="4" fill="url(#accent)"/>
+  <text x="90" y="430" font-size="58" font-weight="600" fill="#f4efff">No AI agent acts without a signed pact.</text>
+  <text x="90" y="495" font-size="38" fill="#b8aedc">A human approves one exact action, once. Every step is chained and verifiable.</text>
+
+  <!-- Flow -->
+  <g font-size="30" text-anchor="middle">
+    <rect x="90" y="560" width="300" height="190" rx="22" fill="#1b1233" stroke="#4c3a85" stroke-width="2"/>
+    <text x="240" y="620" font-size="46">🤖</text>
+    <text x="240" y="672" fill="#fff" font-weight="700">1. Agent asks</text>
+    <text x="240" y="712" fill="#b8aedc" font-size="25">tool · target · env · args</text>
+
+    <rect x="450" y="560" width="300" height="190" rx="22" fill="#1b1233" stroke="#4c3a85" stroke-width="2"/>
+    <text x="600" y="620" font-size="46">🔮</text>
+    <text x="600" y="672" fill="#fff" font-weight="700">2. Human signs</text>
+    <text x="600" y="712" fill="#b8aedc" font-size="25">SHA-256 of the action</text>
+
+    <rect x="810" y="560" width="300" height="190" rx="22" fill="#1b1233" stroke="#f97316" stroke-width="3"/>
+    <text x="960" y="620" font-size="46">🔒</text>
+    <text x="960" y="672" fill="#fff" font-weight="700">3. Gate checks</text>
+    <text x="960" y="712" fill="#fdba74" font-size="25">same hash, used once</text>
+
+    <rect x="1170" y="560" width="240" height="190" rx="22" fill="#10281d" stroke="#34d399" stroke-width="2"/>
+    <text x="1290" y="620" font-size="46">✅</text>
+    <text x="1290" y="672" fill="#fff" font-weight="700">4. It runs</text>
+    <text x="1290" y="712" fill="#86efac" font-size="25">or it is broken</text>
+  </g>
+  <g fill="none" stroke="url(#accent)" stroke-width="5" stroke-linecap="round">
+    <path d="M400 655 H440"/><path d="M760 655 H800"/><path d="M1120 655 H1160"/>
+  </g>
+
+  <!-- Tamper strip -->
+  <rect x="90" y="790" width="1320" height="80" rx="18" fill="#2a0f14" stroke="#ef4444" stroke-width="2"/>
+  <text x="130" y="842" font-size="32" fill="#fecaca">Change one argument after approval →  <tspan fill="#fff" font-weight="700">pact broken. A new signature is required.</tspan></text>
+
+  <!-- Footer -->
+  <text x="90" y="935" font-size="30" fill="#c4b5fd">MCP gateway · SDK · live agent runs · offline receipts · zero npm dependencies</text>
+  <text x="90" y="976" font-size="28" fill="#8b80b8">Built with Kiro: specs, steering, hooks and MCP · seance.scribeflow.tech</text>
+</svg>
