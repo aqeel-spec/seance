@@ -14,8 +14,10 @@
 // Every agent call goes through SeanceClient with that agent's own key, so the gate sees
 // real, separate identities. Runs live in memory; pacts and the ledger persist as usual.
 import { randomUUID } from 'node:crypto';
+import net from 'node:net';
 import path from 'node:path';
 import { SeanceClient, SeanceError } from '../client.js';
+import { createGuardedFetch, isBlockedAddress } from './safe-fetch.js';
 import { GateError, validateAction } from '../core/validate.js';
 import { createProvider } from './providers.js';
 import { createAgentForce } from './agent-force.js';
@@ -77,7 +79,7 @@ export function validateProposal(json) {
   );
 }
 
-export function validateCustomProvider(raw) {
+export function validateCustomProvider(raw, { allowPrivate = false } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new GateError(400, 'invalid_input', 'customProvider must be an object', { field: 'customProvider' });
   }
@@ -95,6 +97,18 @@ export function validateCustomProvider(raw) {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new GateError(400, 'invalid_input', 'customProvider.baseUrl must use http or https', { field: 'customProvider.baseUrl' });
   }
+  if (!allowPrivate) {
+    if (parsed.protocol !== 'https:') {
+      throw new GateError(400, 'invalid_input', 'customProvider.baseUrl must use https', { field: 'customProvider.baseUrl' });
+    }
+    if (parsed.username || parsed.password) {
+      throw new GateError(400, 'invalid_input', 'customProvider.baseUrl must not contain credentials', { field: 'customProvider.baseUrl' });
+    }
+    const host = parsed.hostname.replace(/^\[|\]$/g, '');
+    if (host === 'localhost' || host.endsWith('.localhost') || (net.isIP(host) && isBlockedAddress(host))) {
+      throw new GateError(400, 'invalid_input', 'customProvider.baseUrl must be a public internet address', { field: 'customProvider.baseUrl' });
+    }
+  }
   const apiKey = typeof raw.apiKey === 'string' ? raw.apiKey.trim() : '';
   if (apiKey.length < 8 || apiKey.length > 500 || /[\p{Cc}\p{Cf}]/u.test(apiKey)) {
     throw new GateError(400, 'invalid_input', 'customProvider.apiKey must be 8-500 characters', { field: 'customProvider.apiKey' });
@@ -106,7 +120,7 @@ export function validateCustomProvider(raw) {
   return { kind, baseUrl: baseUrlRaw.replace(/\/+$/, ''), apiKey, model };
 }
 
-export function validateRunRequest(body) {
+export function validateRunRequest(body, options = {}) {
   const goal = typeof body?.goal === 'string' ? body.goal.trim() : '';
   if (goal.length < 5 || goal.length > 500 || /[\p{Cc}\p{Cf}]/u.test(goal)) {
     throw new GateError(400, 'invalid_input', 'goal must be 5-500 characters of plain text', { field: 'goal' });
@@ -117,12 +131,13 @@ export function validateRunRequest(body) {
   if (!['scripted', 'live', 'custom'].includes(provider)) throw new GateError(400, 'invalid_input', 'provider must be scripted, live or custom', { field: 'provider' });
   const includeDriftTest = body.includeDriftTest ?? true;
   if (typeof includeDriftTest !== 'boolean') throw new GateError(400, 'invalid_input', 'includeDriftTest must be true or false', { field: 'includeDriftTest' });
-  const customProvider = provider === 'custom' ? validateCustomProvider(body.customProvider) : null;
+  const customProvider = provider === 'custom' ? validateCustomProvider(body.customProvider, options) : null;
   return { goal, engine, provider, includeDriftTest, ...(customProvider ? { customProvider } : {}) };
 }
 
 export class RunManager {
-  constructor({ env = process.env, baseUrl, agents, artifactDir, enabled = true, disabledReason = null, onChange = () => {}, fetchImpl = globalThis.fetch, pollMs, maxRuns = 20 }) {
+  constructor({ env = process.env, baseUrl, agents, artifactDir, enabled = true, disabledReason = null, onChange = () => {}, fetchImpl: injectedFetch = null, pollMs, maxRuns = 20 }) {
+    const fetchImpl = injectedFetch ?? globalThis.fetch;
     this.env = env;
     this.agents = agents;
     this.artifactDir = artifactDir;
@@ -130,6 +145,12 @@ export class RunManager {
     this.disabledReason = disabledReason;
     this.onChange = onChange;
     this.fetchImpl = fetchImpl;
+    // Visitors choose the "Custom LLM" URL, so it never uses plain fetch. Tests may inject their own.
+    this.allowPrivateCustom = (env.ORCHESTRATOR_ALLOW_PRIVATE_CUSTOM ?? 'false').toLowerCase() === 'true';
+    this.customFetch = injectedFetch ?? createGuardedFetch({ allowPrivate: this.allowPrivateCustom, allowHttp: this.allowPrivateCustom });
+    // Live runs spend the server's own model key, so they are capped per hour. Custom runs use the visitor's key.
+    this.liveRunsPerHour = Number(env.ORCHESTRATOR_LIVE_RUNS_PER_HOUR) || 6;
+    this.liveStarts = [];
     this.pollMs = pollMs ?? (Number(env.ORCHESTRATOR_POLL_MS) || 1000);
     this.maxRuns = maxRuns;
     this.runs = [];
@@ -180,9 +201,16 @@ export class RunManager {
 
   start(body, startedBy) {
     if (!this.enabled) throw new GateError(503, 'orchestrator_unavailable', this.disabledReason || 'The orchestrator is disabled');
-    const request = validateRunRequest(body);
+    const request = validateRunRequest(body, { allowPrivate: this.allowPrivateCustom });
     if (this.runs.some((r) => ACTIVE.has(r.public.status))) {
       throw new GateError(409, 'run_active', 'A run is already in progress; finish or cancel it first');
+    }
+    if (request.provider === 'live') {
+      const hourAgo = Date.now() - 3_600_000;
+      this.liveStarts = this.liveStarts.filter((t) => t > hourAgo);
+      if (this.liveStarts.length >= this.liveRunsPerHour) {
+        throw new GateError(429, 'live_quota', `This demo allows ${this.liveRunsPerHour} live-model runs per hour and the allowance is used up. Use "Scripted agents", or "Custom LLM" with your own key.`);
+      }
     }
     if (request.engine === 'agent-force' && !this.agentForce.available) {
       throw new GateError(400, 'engine_unavailable', this.agentForce.reason);
@@ -198,11 +226,12 @@ export class RunManager {
         LLM_API_KEY: c.apiKey,
         LLM_MODEL_DEFAULT: c.model,
         LLM_TIMEOUT_MS: this.env.LLM_TIMEOUT_MS,
-      }, this.fetchImpl);
+      }, this.customFetch);
     } else {
       provider = request.provider === 'live' ? this.live : this.scripted;
     }
     if (!provider) throw new GateError(400, 'provider_unavailable', this.liveError || 'No live LLM provider is configured');
+    if (request.provider === 'live') this.liveStarts.push(Date.now());
 
     const now = new Date().toISOString();
     const run = {

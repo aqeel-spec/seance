@@ -281,3 +281,20 @@ docker run -p 6660:6660 -v seance-data:/data \
 ```
 
 The image sets `HOST=0.0.0.0`, so demo mode is reachable from outside. That is right for a public demo and wrong for real actions, because the demo reviewer key is published. State at `/data` is lost unless a volume is mounted.
+
+## Public server checklist (found by testing the live site on 3 December 2026)
+
+Run these on any public instance, such as one behind nginx.
+
+1. **Tell the app it is behind a proxy.** Without `SEANCE_TRUST_PROXY=true`, every visitor looks like `127.0.0.1`, so all visitors share one set of rate limits and one cap on live-update streams. With it set, the app uses the **last** `X-Forwarded-For` entry, which is the address nginx added. Earlier entries are supplied by the visitor and are ignored. Only set it when nginx is the only way in, and keep `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` in the nginx config.
+2. **The "Custom LLM" option is guarded.** Visitors can enter their own endpoint, so the server only calls public https addresses. It refuses private, loopback, link-local and cloud-metadata addresses (checked again when connecting, so a hostname that resolves to one is refused), never follows redirects, and caps the response size. Set `ORCHESTRATOR_ALLOW_PRIVATE_CUSTOM=true` only for local testing against a server on your own machine.
+3. **Live-model runs spend your key.** The "Live LLM" option uses the server's model key, so it is capped at `ORCHESTRATOR_LIVE_RUNS_PER_HOUR` runs per hour (default 6). Past that, the API returns `429 live_quota`. Scripted runs and runs with the visitor's own key are not capped.
+4. **Demo mode publishes its keys.** Anyone who opens the site can approve actions. Do not point real agents at it.
+5. **Do not commit private documents.** The repository is public. `git ls-files` shows what is tracked.
+
+```
+# on the server, after pulling the new code
+echo 'SEANCE_TRUST_PROXY=true' >> .env.demo
+echo 'ORCHESTRATOR_LIVE_RUNS_PER_HOUR=6' >> .env.demo
+# then restart the app (systemd, pm2 or your process manager)
+```

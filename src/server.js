@@ -70,7 +70,12 @@ function findKey(list, provided) {
 function clientIp(req) {
   if (TRUST_PROXY) {
     const xff = req.headers['x-forwarded-for'];
-    if (typeof xff === 'string' && xff.trim()) return xff.split(',')[0].trim();
+    // nginx appends the address it saw to the END of the header. Anything before it was sent by the
+    // visitor and can be forged, so only the last entry is trusted.
+    if (typeof xff === 'string') {
+      const hops = xff.split(',').map((s) => s.trim()).filter(Boolean);
+      if (hops.length) return hops[hops.length - 1];
+    }
   }
   return req.socket.remoteAddress || 'unknown';
 }
