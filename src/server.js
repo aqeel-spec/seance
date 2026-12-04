@@ -169,6 +169,38 @@ function makeLimiter(limit, maxEntries = 10_000) {
 const writeLimited = makeLimiter(WRITE_LIMIT_PER_MIN);
 const readLimited = makeLimiter(READ_LIMIT_PER_MIN);
 
+// ---- the MCP bridge and the SDK, served so people can use this server without cloning the repo ----
+// Each file defaults to the address it was downloaded from, so on the live site it talks to the live site.
+// Only these two fixed files are served, built from the repository's own source; no request input picks a path.
+const DEV_URL = "'http://localhost:6660'";
+function publicOrigin(req) {
+  if (env.SEANCE_PUBLIC_URL) {
+    try {
+      return new URL(env.SEANCE_PUBLIC_URL).origin;
+    } catch {
+      /* fall through to the request */
+    }
+  }
+  const host = String(req.headers.host || `localhost:${PORT}`);
+  const hostname = host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+  const local = hostname === 'localhost' || hostname === '::1' || /^(127|10)\./.test(hostname) || /^192\.168\./.test(hostname);
+  const forwarded = TRUST_PROXY && typeof req.headers['x-forwarded-proto'] === 'string' ? req.headers['x-forwarded-proto'].split(',').pop().trim() : null;
+  // A public name is assumed to be https: a redirect from http would turn a POST into a GET and lose the body.
+  const proto = forwarded === 'http' || forwarded === 'https' ? forwarded : local ? 'http' : 'https';
+  try {
+    return new URL(`${proto}://${host}`).origin;
+  } catch {
+    return `http://localhost:${PORT}`;
+  }
+}
+function servedSource(file, origin) {
+  return fs.readFileSync(path.join(root, 'src', file), 'utf8').replaceAll(DEV_URL, `'${origin}'`);
+}
+const DOWNLOADS = {
+  '/seance-client.mjs': (origin) => servedSource('client.js', origin),
+  '/seance-mcp.mjs': (origin) => servedSource('mcp.js', origin).replaceAll("from './client.js'", "from './seance-client.mjs'"),
+};
+
 // ---- static files: explicit allowlist, no path joining with user input ----
 const STATIC = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -441,6 +473,12 @@ async function route(req, res, url) {
   }
 
   if (pathname.startsWith('/api/')) throw new GateError(404, 'not_found', `No route for ${method} ${pathname}`);
+
+  const download = method === 'GET' ? DOWNLOADS[pathname] : undefined;
+  if (download) {
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', ...SECURITY_HEADERS });
+    return res.end(download(publicOrigin(req)));
+  }
 
   const file = method === 'GET' ? STATIC[pathname] : undefined;
   if (file) {

@@ -170,6 +170,18 @@ Scenarios: #[[file:openspec/specs/receipts/spec.md]]
 2. `scripts/verify-receipt.js` SHALL verify chain integrity, signatures, sealing and single redemption offline, and SHALL optionally check a supplied action and a pinned head hash.
 3. The UI SHALL offer "View proof" on pacts that are approved, redeemed, broken or rejected.
 
+### Requirement 12: Use a hosted server without cloning
+
+**User story:** As someone trying the live demo, I want to connect my own agent in minutes without cloning the repository or editing a host name, so that I can see it work with my tools.
+
+#### Acceptance criteria
+
+1. The server SHALL serve `/seance-mcp.mjs` and `/seance-client.mjs`, built from `src/mcp.js` and `src/client.js`, and SHALL serve no other source file.
+2. The served files SHALL default to the address they were downloaded from (`SEANCE_PUBLIC_URL` when set, otherwise the request's host, assuming https for public names) and SHALL NOT contain `localhost:6660`.
+3. A downloaded bridge run with no `SEANCE_URL` SHALL reach the server it came from.
+4. The home page SHALL build its connection snippets from the page's own address and, in demo mode only, show the published demo agent key.
+5. The repository's own defaults SHALL remain `http://localhost:6660` for local development.
+
 ### Non-functional requirements
 
 - **Zero dependencies:** Node.js 20+ standard library only, so `node src/server.js` works after cloning.

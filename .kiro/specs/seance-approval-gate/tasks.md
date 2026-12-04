@@ -73,6 +73,9 @@
   - [x] 4 tests: no raw args, offline verification incl. `--action` and `--head`, tamper detection, voided-pact proof
   - _Requirements: 11.1–11.3_
 - [x] 12f. Honest positioning: `docs/COMPARISON.md`, README and write-up no longer claim novelty
+- [x] 12g. Hosted use without cloning: `/seance-mcp.mjs` and `/seance-client.mjs`, address-aware snippets on the How it works tab, `docs/mcp.live.json`
+  - [x] 6 tests, including a downloaded bridge reaching the server it came from with no URL configured
+  - _Requirements: 12.1–12.5_
 - [x] 12b. Verify a live Bedrock run end to end (`npm run check:bedrock` + live 12-step run across Mistral, Qwen3-Coder, and DeepSeek v3.1 passed)
 - [ ] 12c. Verify the Agent Force engine against a running Agent Force instance
 - [ ] 13. Per-environment policies and Slack/Teams approval buttons

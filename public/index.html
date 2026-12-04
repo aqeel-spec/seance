@@ -268,29 +268,24 @@
             <li><span>04</span><div><h3>The signature binds</h3><p>Your approval covers one SHA-256 action hash. Any changed value makes the pact invalid.</p></div></li>
             <li><span>05</span><div><h3>The ledger remembers</h3><p>Every request, signature and outcome enters a hash-chained audit history without exposing raw arguments.</p></div></li>
           </ol>
+          <div class="panel-heading"><div><p class="eyebrow">Use it from your own agent</p><h2>Connect in three steps.</h2></div></div>
+          <p class="muted" id="snippet-note"></p>
           <div class="integration-grid">
-            <div><h3>Connect Kiro or any MCP host</h3><pre class="code">{
-  "mcpServers": {
-    "seance": {
-      "command": "node",
-      "args": ["src/mcp.js"],
-      "env": {
-        "SEANCE_URL": "http://localhost:6660",
-        "SEANCE_AGENT_KEY": "demo-agent-key",
-        "SEANCE_AGENT_NAME": "kiro-agent"
-      }
-    }
-  }
-}</pre></div>
-            <div><h3>Guard your own scripts</h3><pre class="code">const seance = new SeanceClient({ agentKey });
-await seance.guard(
-  { tool: 'deploy_service',
-    target: 'checkout-web',
-    environment: 'production',
-    args: { version: '2026.12.03' },
-    justification: 'Ship the fix' },
-  async (args) =&gt; deploy(args)
-);</pre></div>
+            <div>
+              <h3>1. Download the bridge and the SDK</h3>
+              <pre class="code" id="snippet-install"></pre>
+              <button type="button" class="ghost" data-copy="snippet-install">Copy</button>
+            </div>
+            <div>
+              <h3>2. Connect Kiro or any MCP host</h3>
+              <pre class="code" id="snippet-mcp"></pre>
+              <button type="button" class="ghost" data-copy="snippet-mcp">Copy</button>
+            </div>
+            <div>
+              <h3>3. Or guard your own scripts</h3>
+              <pre class="code" id="snippet-sdk"></pre>
+              <button type="button" class="ghost" data-copy="snippet-sdk">Copy</button>
+            </div>
           </div>
         </section>
       </main>

@@ -2,7 +2,7 @@
 
 The Séance server (`src/server.js`) is the only writer of pact state. Agents, the MCP bridge (`src/mcp.js`), the SDK (`src/client.js`) and the web UI all go through this API.
 
-- Base URL: `http://localhost:6660` (set with `PORT`). In demo mode the server binds to `127.0.0.1` unless `HOST` is set; with configured keys it binds to `0.0.0.0` (see [DEPLOY.md](DEPLOY.md)).
+- Base URL: `https://seance.scribeflow.tech` for the public demo, or `http://localhost:6660` when you run it yourself (set with `PORT`). The curl examples use a shell variable, so set it once: `export SEANCE=https://seance.scribeflow.tech` (PowerShell: `$SEANCE="https://seance.scribeflow.tech"`). In demo mode the server binds to `127.0.0.1` unless `HOST` is set; with configured keys it binds to `0.0.0.0` (see [DEPLOY.md](DEPLOY.md)).
 - All request and response bodies are JSON. Requests with a body must send `Content-Type: application/json`.
 - A request body must be a JSON object. `null`, an array or a bare value returns `400 invalid_input` with `details.field` set to `body`. An empty body is read as `{}`.
 - Maximum request body: 64 KiB. A larger body returns `413 too_large`; the server keeps reading the rest of the upload so the client receives the response. Maximum canonical `args` size: 32 KiB.
@@ -172,7 +172,7 @@ Response `200`:
 Errors: none.
 
 ```sh
-curl http://localhost:6660/api/health
+curl $SEANCE/api/health
 ```
 
 ---
@@ -206,7 +206,7 @@ Response `200`:
 Errors: none.
 
 ```sh
-curl http://localhost:6660/api/config
+curl $SEANCE/api/config
 ```
 
 ---
@@ -226,7 +226,7 @@ Response `200`:
 Errors: `401 unauthorized` (neither key recognised).
 
 ```sh
-curl -H "x-seance-reviewer-key: demo-reviewer-key" http://localhost:6660/api/whoami
+curl -H "x-seance-reviewer-key: demo-reviewer-key" $SEANCE/api/whoami
 ```
 
 ---
@@ -250,7 +250,7 @@ A `changed` event is sent after every state change. A `: keep-alive` comment is 
 Errors: none.
 
 ```sh
-curl -N http://localhost:6660/api/stream
+curl -N $SEANCE/api/stream
 ```
 
 ---
@@ -283,7 +283,7 @@ Response `200`:
 Errors: `401 unauthorized`, `400 invalid_input` (unknown `status`, or in demo mode an invalid `x-seance-agent` with an agent key).
 
 ```sh
-curl -H "x-seance-reviewer-key: demo-reviewer-key" "http://localhost:6660/api/pacts?status=pending"
+curl -H "x-seance-reviewer-key: demo-reviewer-key" "$SEANCE/api/pacts?status=pending"
 ```
 
 ---
@@ -328,7 +328,7 @@ Errors, in the order they are checked:
 | `capacity` | 507 | `SEANCE_MAX_PACTS` open pacts already exist |
 
 ```sh
-curl -X POST http://localhost:6660/api/pacts \
+curl -X POST $SEANCE/api/pacts \
   -H "Content-Type: application/json" \
   -H "x-seance-agent-key: demo-agent-key" \
   -H "x-seance-agent: kiro-agent" \
@@ -350,7 +350,7 @@ Response `200`:
 Errors: `401 unauthorized`, `404 not_found` (no such pact, or malformed id).
 
 ```sh
-curl -H "x-seance-agent-key: demo-agent-key" http://localhost:6660/api/pacts/pact_3f1c2a9e-8b7d-4c3a-9f10-2b6e5d4c3a21
+curl -H "x-seance-agent-key: demo-agent-key" $SEANCE/api/pacts/pact_3f1c2a9e-8b7d-4c3a-9f10-2b6e5d4c3a21
 ```
 
 ---
@@ -393,7 +393,7 @@ Errors, in the order they are checked:
 | `duplicate_reviewer` | 409 | `approve` from a reviewer who already signed. A `reject` from that reviewer is accepted. |
 
 ```sh
-curl -X POST http://localhost:6660/api/pacts/pact_3f1c2a9e-8b7d-4c3a-9f10-2b6e5d4c3a21/decision \
+curl -X POST $SEANCE/api/pacts/pact_3f1c2a9e-8b7d-4c3a-9f10-2b6e5d4c3a21/decision \
   -H "Content-Type: application/json" \
   -H "x-seance-reviewer-key: demo-reviewer-key" \
   -d '{"decision":"approve","reviewer":"alice","note":"Staging tests passed"}'
@@ -402,7 +402,7 @@ curl -X POST http://localhost:6660/api/pacts/pact_3f1c2a9e-8b7d-4c3a-9f10-2b6e5d
 Reject:
 
 ```sh
-curl -X POST http://localhost:6660/api/pacts/pact_3f1c2a9e-8b7d-4c3a-9f10-2b6e5d4c3a21/decision \
+curl -X POST $SEANCE/api/pacts/pact_3f1c2a9e-8b7d-4c3a-9f10-2b6e5d4c3a21/decision \
   -H "Content-Type: application/json" \
   -H "x-seance-reviewer-key: demo-reviewer-key" \
   -d '{"decision":"reject","reviewer":"alice","note":"Wait for the change freeze to end"}'
@@ -455,7 +455,7 @@ Errors, in the order they are checked:
 | `pact_broken` | 409 | action hash differs; `details.changes` lists the differences |
 
 ```sh
-curl -X POST http://localhost:6660/api/pacts/pact_3f1c2a9e-8b7d-4c3a-9f10-2b6e5d4c3a21/redeem \
+curl -X POST $SEANCE/api/pacts/pact_3f1c2a9e-8b7d-4c3a-9f10-2b6e5d4c3a21/redeem \
   -H "Content-Type: application/json" \
   -H "x-seance-agent-key: demo-agent-key" \
   -H "x-seance-agent: kiro-agent" \
@@ -509,7 +509,7 @@ Each `hash` is SHA-256 of the canonical JSON of `seq, at, type, actor, pactId, d
 Errors: `401 unauthorized`.
 
 ```sh
-curl -H "x-seance-reviewer-key: demo-reviewer-key" "http://localhost:6660/api/ledger?limit=20&offset=0"
+curl -H "x-seance-reviewer-key: demo-reviewer-key" "$SEANCE/api/ledger?limit=20&offset=0"
 ```
 
 ---
@@ -537,7 +537,7 @@ The server runs the same check on the data file at startup and refuses to start 
 Errors: `401 unauthorized`.
 
 ```sh
-curl -H "x-seance-agent-key: demo-agent-key" http://localhost:6660/api/ledger/verify
+curl -H "x-seance-agent-key: demo-agent-key" $SEANCE/api/ledger/verify
 ```
 
 ---
@@ -555,26 +555,26 @@ Response `201`:
 Errors, in the order they are checked: `429 rate_limited`, `404 not_found` (keys are configured), `401 unauthorized`, `507 capacity`. Pacts are created one by one, so a `capacity` error can arrive after some of the five were already created.
 
 ```sh
-curl -X POST -H "x-seance-reviewer-key: demo-reviewer-key" http://localhost:6660/api/demo/summon
+curl -X POST -H "x-seance-reviewer-key: demo-reviewer-key" $SEANCE/api/demo/summon
 ```
 
 ## End-to-end example
 
 ```sh
 # 1. Agent requests a pact
-curl -s -X POST http://localhost:6660/api/pacts \
+curl -s -X POST $SEANCE/api/pacts \
   -H "Content-Type: application/json" -H "x-seance-agent-key: demo-agent-key" -H "x-seance-agent: kiro-agent" \
   -d '{"tool":"deploy_service","target":"checkout-web","environment":"production","args":{"replicas":3},"justification":"Ship the fix"}'
 # -> 201, status "pending", risk "high", approvalsRequired 1
 
 # 2. Reviewer approves (as someone other than kiro-agent)
-curl -s -X POST http://localhost:6660/api/pacts/<id>/decision \
+curl -s -X POST $SEANCE/api/pacts/<id>/decision \
   -H "Content-Type: application/json" -H "x-seance-reviewer-key: demo-reviewer-key" \
   -d '{"decision":"approve","reviewer":"alice"}'
 # -> 200, status "approved"
 
 # 3. Agent redeems with the identical action, then runs it
-curl -s -X POST http://localhost:6660/api/pacts/<id>/redeem \
+curl -s -X POST $SEANCE/api/pacts/<id>/redeem \
   -H "Content-Type: application/json" -H "x-seance-agent-key: demo-agent-key" -H "x-seance-agent: kiro-agent" \
   -d '{"tool":"deploy_service","target":"checkout-web","environment":"production","args":{"replicas":3}}'
 # -> 200, {"ok":true,...,"status":"redeemed"}

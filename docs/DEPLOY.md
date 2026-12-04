@@ -282,6 +282,10 @@ docker run -p 6660:6660 -v seance-data:/data \
 
 The image sets `HOST=0.0.0.0`, so demo mode is reachable from outside. That is right for a public demo and wrong for real actions, because the demo reviewer key is published. State at `/data` is lost unless a volume is mounted.
 
+## Downloads for your users
+
+The server serves `/seance-mcp.mjs` and `/seance-client.mjs` so people can use it without cloning the repository ([MCP.md](MCP.md)). Set `SEANCE_PUBLIC_URL=https://your.public.address` in the server environment so the default address inside those files is exactly right. Without it the address is taken from the request's `Host` header, assuming https for anything that is not a local address.
+
 ## Public server checklist (found by testing the live site on 3 December 2026)
 
 Run these on any public instance, such as one behind nginx.

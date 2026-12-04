@@ -17,6 +17,30 @@ What is in the box:
 
 The user is a platform or security engineer who lets agents call consequential tools. Whether teams will pay for this, or want it outside their CI and change-management systems, is **unvalidated**: no customer has used it. See [docs/PRODUCT_VALIDATION.md](docs/PRODUCT_VALIDATION.md) and [docs/COMPARISON.md](docs/COMPARISON.md) for what is proven, what is not, and where competitors are ahead.
 
+## Use the live demo from your own agent
+
+The public demo is at **https://seance.scribeflow.tech**. You do not need to clone this repository. The server hands out the MCP bridge and the SDK itself, and each file defaults to the server it came from.
+
+```
+curl -O https://seance.scribeflow.tech/seance-mcp.mjs -O https://seance.scribeflow.tech/seance-client.mjs
+```
+
+(In Windows PowerShell use `curl.exe`. Node.js 20 or newer. No npm install.)
+
+**With Kiro or any MCP host:** add the entry from [`docs/mcp.live.json`](docs/mcp.live.json), with the full path to `seance-mcp.mjs` and your own agent name. Ask your agent to run something risky, for example "deploy checkout-web version 2026.12.03 to production with 3 replicas". It calls `seance_request_pact` and waits. Open the site, find the request in the review queue, and approve it as a reviewer whose name differs from your agent's. The agent then calls `seance_redeem_pact` with identical arguments.
+
+**From a script:**
+
+```js
+import { SeanceClient } from './seance-client.mjs';
+const seance = new SeanceClient({ baseUrl: 'https://seance.scribeflow.tech', agentKey: 'demo-agent-key', agentName: 'my-script' });
+await seance.guard({ tool: 'deploy_service', target: 'checkout-web', environment: 'production', args: { version: '2026.12.03' }, justification: 'Ship the fix' }, async (args) => deploy(args));
+```
+
+The **How it works** tab on the site shows these snippets already filled in for the address you are visiting.
+
+> **The demo is public.** Its keys are published, and anyone who opens the site can see and approve requests. Use a throwaway agent name and never send secrets or real arguments. For real use, run your own server with named keys ([docs/DEPLOY.md](docs/DEPLOY.md)).
+
 ## See the gateway in 60 seconds
 
 ```

@@ -1001,3 +1001,7 @@ option:disabled { color: #7e92b0; }
 .hero-actions > button.secondary-button { color: var(--ink); background: rgba(18, 29, 55, 0.92); border: 1px solid var(--panel-edge-bright); }
 .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 #reviewer-name[readonly] { color: var(--candle); cursor: not-allowed; }
+
+.integration-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.integration-grid > div { display: grid; align-content: start; gap: 8px; }
+.integration-grid button[data-copy] { justify-self: start; }

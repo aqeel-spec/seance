@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "seance": {
+      "command": "node",
+      "args": ["/full/path/to/seance-mcp.mjs"],
+      "env": {
+        "SEANCE_URL": "https://seance.scribeflow.tech",
+        "SEANCE_AGENT_KEY": "demo-agent-key",
+        "SEANCE_AGENT_NAME": "my-agent"
+      },
+      "disabled": false,
+      "autoApprove": ["seance_pact_status", "seance_verify_ledger"]
+    }
+  }
+}

@@ -858,10 +858,57 @@ setInterval(() => {
   for (const el of document.querySelectorAll('[data-elapsed]')) el.textContent = formatElapsed(el.dataset.elapsed, null);
 }, 150);
 
+// ---------- connect your own agent ----------
+// Built from the address of this page, so on the live site these point at the live site and on a laptop at the laptop.
+function renderSnippets() {
+  const origin = location.origin;
+  const demo = Boolean(state.config?.demoMode);
+  const agentKey = demo ? state.config.demoKeys.agent : 'YOUR_AGENT_KEY';
+  $('#snippet-note').textContent = demo
+    ? 'This is a public demo. Anything you send is visible to everyone who opens it, so use a throwaway agent name and never send secrets. Then approve your own request in the review queue.'
+    : 'This server uses named keys. Ask its administrator for an agent key and use it where the snippets say YOUR_AGENT_KEY.';
+  $('#snippet-install').textContent = `curl -O ${origin}/seance-mcp.mjs -O ${origin}/seance-client.mjs\n# Windows PowerShell: use curl.exe instead of curl\n# Needs Node.js 20 or newer. No npm install.`;
+  $('#snippet-mcp').textContent = JSON.stringify({
+    mcpServers: {
+      seance: {
+        command: 'node',
+        args: ['/full/path/to/seance-mcp.mjs'],
+        env: { SEANCE_URL: origin, SEANCE_AGENT_KEY: agentKey, SEANCE_AGENT_NAME: 'my-agent' },
+      },
+    },
+  }, null, 2);
+  $('#snippet-sdk').textContent = `import { SeanceClient } from './seance-client.mjs';
+
+const seance = new SeanceClient({
+  baseUrl: '${origin}',
+  agentKey: '${agentKey}',
+  agentName: 'my-script',
+});
+
+await seance.guard(
+  { tool: 'deploy_service',
+    target: 'checkout-web',
+    environment: 'production',
+    args: { version: '2026.12.03' },
+    justification: 'Ship the fix' },
+  async (args) => deploy(args)   // runs only after a human approves these exact args
+);`;
+}
+
+for (const button of document.querySelectorAll('[data-copy]')) {
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($(`#${button.dataset.copy}`).textContent);
+      toast('Copied.');
+    } catch { toast('Copy failed. Select the text and copy it manually.', true); }
+  });
+}
+
 async function boot() {
   hydrateIcons();
   try { state.config = await (await fetch('/api/config')).json(); }
   catch { $('#identity-status').textContent = 'Cannot reach the Séance server.'; return; }
+  renderSnippets();
   if (state.config.demoMode) {
     $('#demo-banner').hidden = false;
     $('#summon').hidden = false;

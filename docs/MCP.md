@@ -19,6 +19,20 @@
 
 The server is in demo mode when it has no keys configured. With configured keys on the server, set `SEANCE_AGENT_KEY` to the key of a named agent from `SEANCE_AGENT_KEYS`. The default demo key is rejected (`unauthorized`) once the server runs with configured keys.
 
+## Use a hosted server without cloning the repository
+
+Any running Séance server serves the bridge and the SDK as two single files, with its own address filled in as the default `SEANCE_URL`:
+
+```
+curl -O https://seance.scribeflow.tech/seance-mcp.mjs -O https://seance.scribeflow.tech/seance-client.mjs
+```
+
+Keep both files in the same folder; the bridge imports the SDK file next to it. Then point your MCP host at the full path of `seance-mcp.mjs`, as in [`mcp.live.json`](mcp.live.json). Set `SEANCE_AGENT_NAME` to something unique to you. On the public demo the key is the published `demo-agent-key`; on a server with named keys, use the agent key its administrator gave you.
+
+The served files come from the repository's `src/mcp.js` and `src/client.js` with the default address swapped. Set `SEANCE_PUBLIC_URL` on the server to pin that address; otherwise it is taken from the request, and a public host name is assumed to be https.
+
+The repository's own defaults stay `http://localhost:6660`, because someone running from a clone is almost always running the server on the same machine.
+
 ## Configure in Kiro
 
 Kiro reads MCP servers from `.kiro/settings/mcp.json` in the workspace, or from `~/.kiro/settings/mcp.json` for all workspaces. The template is `docs/mcp.example.json`:
